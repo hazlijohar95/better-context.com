@@ -204,14 +204,7 @@ function Editor({ script }: { script: Script }) {
 			>
 				<h1 className="sr-only">{script.title}</h1>
 				<Title script={script} />
-				{!editing.conflict && (
-					<Saved
-						state={editing.state}
-						offline={offline}
-						error={editing.error}
-						retry={editing.retry}
-					/>
-				)}
+				{!editing.conflict && <Saved state={editing.state} offline={offline} />}
 			</TopBar>
 			{editing.conflict && (
 				<div className="px-4 py-3">
@@ -228,6 +221,21 @@ function Editor({ script }: { script: Script }) {
 									Use the other
 								</Button>
 							</div>
+						}
+					/>
+				</div>
+			)}
+			{editing.state === "failed" && !editing.conflict && (
+				<div className="px-4 py-3">
+					<Banner
+						role="alert"
+						variant="error"
+						title="Not saved"
+						description={editing.error}
+						action={
+							<Button size="sm" onClick={editing.retry}>
+								Try again
+							</Button>
 						}
 					/>
 				</div>
@@ -323,6 +331,7 @@ function Claims({
 				)}
 				{check?.state === "failed" && (
 					<Banner
+						role="alert"
 						variant="error"
 						title="The check didn’t finish"
 						description="Your draft is safe."
@@ -480,20 +489,14 @@ function Title({ script }: { script: Script }) {
 	);
 }
 
-function Saved({
-	state,
-	offline,
-	error,
-	retry,
-}: {
-	state: SaveState;
-	offline: boolean;
-	error: string | null;
-	retry: () => void;
-}) {
+/** When saving fails, the screen says so in a banner instead. */
+function Saved({ state, offline }: { state: SaveState; offline: boolean }) {
 	const slow = useLasting(state === "saving", 5_000);
 	return (
-		<p className="shrink-0 text-sm text-kumo-subtle" role="status">
+		<p
+			className="sr-only shrink-0 text-sm text-kumo-subtle @2xl:not-sr-only"
+			role="status"
+		>
 			{state === "saved" && "Saved"}
 			{state === "saving" &&
 				(offline
@@ -501,14 +504,6 @@ function Saved({
 					: slow
 						? "Still saving, kept in this browser"
 						: "Saving…")}
-			{state === "failed" && (
-				<span className="text-kumo-danger">
-					Not saved. {error}{" "}
-					<button type="button" className="underline" onClick={retry}>
-						Try again
-					</button>
-				</span>
-			)}
 		</p>
 	);
 }

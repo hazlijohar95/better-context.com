@@ -17,7 +17,8 @@ import { spend } from "./lib/limits";
 const DAY_MS = 86_400_000;
 
 export async function report(ctx: MutationCtx, kind: string, raw: string) {
-	const detail = raw
+	const [message = ""] = raw.split(/\n\s+at /);
+	const detail = message
 		.replace(/https?:\/\/\S+/g, "(address)")
 		.replace(/\b[\w-]{20,}\b/g, "(id)")
 		.replace(/\s+/g, " ")

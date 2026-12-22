@@ -76,7 +76,7 @@ export function Hero() {
 					style={delay(320)}
 				>
 					<h2 className="text-tile font-semibold text-balance md:text-headline">
-						Every line. Its source.
+						Every quote. Its source.
 					</h2>
 					<p className="mt-2 text-intro text-balance text-ink md:text-lede md:font-normal">
 						The page, the date, the exact words.
