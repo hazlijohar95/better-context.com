@@ -8,7 +8,7 @@ export function Built() {
 			<Reveal className="mx-auto max-w-[1160px] px-6 pt-20 pb-10 md:pt-28 md:pb-12">
 				<h2 className="max-w-[26ch] text-tile font-semibold md:text-section lg:text-headline">
 					Built to be checked.{" "}
-					<span className="text-ink-2">Seven rules, on every claim.</span>
+					<span className="text-ink-2">Seven rules, on every quote.</span>
 				</h2>
 			</Reveal>
 			{/* apple.com's lower page: square tiles on a 12px gutter. */}
@@ -45,7 +45,7 @@ export function Built() {
 				<Tile
 					index="07"
 					title="Private by default."
-					tail="Only claims are searched."
+					tail="Only the claim is searched."
 				>
 					<PrivateVisual />
 				</Tile>

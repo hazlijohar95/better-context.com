@@ -5,7 +5,7 @@ import { Clips } from "#/components/clips";
 import { Closing, SiteFooter } from "#/components/closing";
 import { Demo } from "#/components/demo";
 import { Hero } from "#/components/hero";
-import { Shelf } from "#/components/shelf";
+import { Essentials, Parts } from "#/components/shelf";
 import { SiteNav } from "#/components/site-nav";
 
 export const Route = createFileRoute("/")({ component: Home });
@@ -16,8 +16,9 @@ function Home() {
 			<SiteNav />
 			<main>
 				<Hero />
+				<Essentials />
 				<Demo />
-				<Shelf />
+				<Parts />
 				<Built />
 				<Clips />
 				<Cast />

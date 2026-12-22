@@ -18,7 +18,7 @@ pnpm dev          # Convex + web + app together
 ```
 
 The first `pnpm dev` creates a local Convex deployment with no account and writes
-`packages/backend/.env.local`. The app reads `CONVEX_URL` from there.
+`packages/backend/.env.local`. The site and the app read `CONVEX_URL` from there.
 To use a cloud Convex project instead: `pnpm --filter @better-context/backend exec convex login`, then `convex dev` again.
 
 ### Provider keys
@@ -45,4 +45,6 @@ pnpm exec convex run providers:check   # verifies each key with a read-only call
 | `pnpm --filter @better-context/web run deploy`     | `cf deploy` (same for `app`; `run` is needed because `pnpm deploy` is a built-in) |
 
 Cloudflare is configured with `cf` (`cloudflare.config.ts` per app), not Wrangler.
-Production app builds need `VITE_CONVEX_URL` set to the Convex production URL.
+Production builds of `web` and `app` need `VITE_CONVEX_URL` set to the Convex production URL,
+e.g. in each app's `.env.production`. Without it the waitlist form on the site fails.
+Deploy the backend first: `pnpm --filter @better-context/backend run deploy`.

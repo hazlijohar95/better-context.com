@@ -10,10 +10,10 @@ export function Clips() {
 				<Reveal>
 					<p className="index text-night-ink-2">08 · Clips</p>
 					<h2 className="mt-4 text-[clamp(2.75rem,6vw,5rem)] leading-[1.04] font-semibold tracking-[-0.025em] text-balance">
-						B‑roll with receipts.
+						Your sources, on screen.
 					</h2>
 					<p className="mt-5 max-w-[420px] text-intro text-night-ink-2">
-						Every figure on screen, tied to its source.
+						Every figure, tied to its page.
 					</p>
 					<dl className="mt-10 grid max-w-[420px] grid-cols-2 gap-6 border-t border-white/15 pt-8">
 						<Spec value="9:16" label="Drops into any edit" />
