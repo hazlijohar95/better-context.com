@@ -1,11 +1,13 @@
+import { api } from "@better-context/backend/api";
+import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import {
 	createRootRoute,
 	HeadContent,
 	Outlet,
 	Scripts,
 } from "@tanstack/react-router";
-import { ConvexProvider } from "convex/react";
 import type { ReactNode } from "react";
+import { AuthGate } from "../auth-gate";
 import { convex } from "../convex";
 import appCss from "../styles.css?url";
 
@@ -19,7 +21,7 @@ export const Route = createRootRoute({
 		links: [{ rel: "stylesheet", href: appCss }],
 	}),
 	shellComponent: RootDocument,
-	component: Outlet,
+	component: App,
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
@@ -29,9 +31,19 @@ function RootDocument({ children }: { children: ReactNode }) {
 				<HeadContent />
 			</head>
 			<body>
-				<ConvexProvider client={convex}>{children}</ConvexProvider>
+				<ConvexAuthProvider client={convex} api={api.auth}>
+					{children}
+				</ConvexAuthProvider>
 				<Scripts />
 			</body>
 		</html>
+	);
+}
+
+function App() {
+	return (
+		<AuthGate>
+			<Outlet />
+		</AuthGate>
 	);
 }

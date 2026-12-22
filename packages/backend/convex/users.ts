@@ -1,0 +1,52 @@
+import {
+	type GoogleProfile,
+	vGoogleProfile,
+} from "@convex-dev/auth/methods/google/server";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { v } from "convex/values";
+import { internalMutation, query } from "./_generated/server";
+
+const method = v.object({
+	name: v.literal("google"),
+	profile: vGoogleProfile,
+});
+
+const profileFields = ({ name, email, picture }: GoogleProfile) => ({
+	name,
+	email,
+	picture,
+});
+
+/** Called by Convex Auth the first time it sees a Google account. */
+export const createUser = internalMutation({
+	args: { method },
+	returns: v.id("users"),
+	handler: (ctx, args) =>
+		ctx.db.insert("users", profileFields(args.method.profile)),
+});
+
+/**
+ * Called by Convex Auth on every sign-in. The auth component doesn't store the
+ * profile, so this keeps our copy in step with the Google account.
+ */
+export const onSignIn = internalMutation({
+	args: { method, userId: v.id("users") },
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		await ctx.db.patch(
+			"users",
+			args.userId,
+			profileFields(args.method.profile),
+		);
+		return null;
+	},
+});
+
+/** The signed-in user, or null when signed out. */
+export const current = query({
+	args: {},
+	handler: async (ctx) => {
+		const userId = await getAuthUserId(ctx);
+		return userId && (await ctx.db.get("users", userId));
+	},
+});

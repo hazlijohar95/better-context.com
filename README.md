@@ -14,12 +14,36 @@ Node 26 (`.nvmrc`), pnpm 10.
 
 ```sh
 pnpm install
+pnpm --filter @better-context/backend exec convex init
+# then set the three variables under "Google sign-in"
 pnpm dev          # Convex + web + app together
 ```
 
-The first `pnpm dev` creates a local Convex deployment with no account and writes
+`convex init` creates a local Convex deployment with no account and writes
 `packages/backend/.env.local`. The site and the app read `CONVEX_URL` from there.
 To use a cloud Convex project instead: `pnpm --filter @better-context/backend exec convex login`, then `convex dev` again.
+
+### Google sign-in
+
+The app uses [Convex Auth](https://docs.convex.dev/auth/convex-auth) v2 with Google. Convex refuses
+to push the backend until these are set on the deployment:
+
+```sh
+cd packages/backend
+pnpm exec convex env set SITE_URL http://localhost:3101   # production: https://app.better-context.com
+pnpm exec convex env set AUTH_GOOGLE_CLIENT_ID ...
+pnpm exec convex env set AUTH_GOOGLE_CLIENT_SECRET ...
+```
+
+The ID and secret come from an OAuth client of type "Web application" in the
+[Google Cloud console](https://console.cloud.google.com/auth/clients). Its authorized redirect URI is
+`<CONVEX_SITE_URL>/oauth/google/callback`: `http://127.0.0.1:3211/oauth/google/callback` for the local
+deployment, `https://<deployment>.convex.site/oauth/google/callback` in the cloud. Use a separate client
+for production. While the consent screen is in "Testing", only the test users listed under
+[Audience](https://console.cloud.google.com/auth/audience) can sign in.
+
+The sign-in screen only hides the app. Every Convex function that touches user data must
+call `getAuthUserId(ctx)` itself, as `users.current` does.
 
 ### Provider keys
 
@@ -47,4 +71,5 @@ pnpm exec convex run providers:check   # verifies each key with a read-only call
 Cloudflare is configured with `cf` (`cloudflare.config.ts` per app), not Wrangler.
 Production builds of `web` and `app` need `VITE_CONVEX_URL` set to the Convex production URL,
 e.g. in each app's `.env.production`. Without it the waitlist form on the site fails.
-Deploy the backend first: `pnpm --filter @better-context/backend run deploy`.
+Set the Google sign-in variables on the production deployment (`convex env set --prod`), then
+deploy the backend first: `pnpm --filter @better-context/backend run deploy`.
