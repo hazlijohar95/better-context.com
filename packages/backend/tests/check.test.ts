@@ -155,6 +155,8 @@ test("scores proofs and cost", async () => {
 		return {
 			verdict: "supported" as const,
 			reason: "",
+			wordings: [],
+			links: [],
 			findings: [
 				{
 					page: from,

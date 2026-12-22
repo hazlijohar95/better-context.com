@@ -36,7 +36,9 @@ type Env = {
   readonly AUTH_GOOGLE_CLIENT_SECRET: string;
   readonly CONTEXT_DEV_API_KEY: string;
   readonly DEEPSEEK_API_KEY: string | undefined;
+  readonly EMAIL_FROM: string | undefined;
   readonly OPENAI_API_KEY: string | undefined;
+  readonly RESEND_API_KEY: string | undefined;
   readonly SITE_URL: string;
   readonly STRIPE_PRICE_ID: string;
   readonly STRIPE_REFERRAL_COUPON_ID: string;

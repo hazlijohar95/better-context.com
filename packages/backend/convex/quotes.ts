@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { fail, mine, paidMutation, userMutation } from "./lib/functions";
 import { MAX_QUOTE } from "./lib/input";
+import { shelve } from "./lib/library";
 import { locate, type Span } from "./lib/locate";
 
 const WEEK_MS = 7 * 86_400_000;
@@ -50,7 +51,8 @@ export async function quoteAt(
 	});
 }
 
-async function keepIt(ctx: MutationCtx, quoteId: Id<"quotes">) {
+/** Puts a quote and its page in the Library. */
+export async function keepIt(ctx: MutationCtx, quoteId: Id<"quotes">) {
 	const quote = await ctx.db.get("quotes", quoteId);
 	const source = quote && (await ctx.db.get("sources", quote.sourceId));
 	if (!quote || !source) return;
@@ -67,6 +69,7 @@ async function keepIt(ctx: MutationCtx, quoteId: Id<"quotes">) {
 			? { nextCheckAt: source.nextCheckAt ?? now + WEEK_MS }
 			: {}),
 	});
+	await shelve(ctx, source._id);
 }
 
 /** Saves the selected words. */

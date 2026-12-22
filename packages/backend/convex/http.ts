@@ -1,12 +1,12 @@
 import { registerRoutes } from "@convex-dev/stripe";
 import { httpRouter } from "convex/server";
-import { components } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import { onDispute, onInvoicePaid, onRefund } from "./commissions";
 
 const http = httpRouter();
 
 // Keeps subscriptions and referral commissions in step with Stripe. A dispute or fraud warning needs a
-// person, so it is logged as an error, which is what alerts watch.
+// person, so it is reported as a problem, which the owner is emailed about.
 registerRoutes(http, components.stripe, {
 	webhookPath: "/stripe/webhook",
 	events: {
@@ -18,11 +18,19 @@ registerRoutes(http, components.stripe, {
 			onDispute(ctx, event.data.object, true),
 		"charge.dispute.funds_reinstated": (ctx, event) =>
 			onDispute(ctx, event.data.object, false),
-		"charge.dispute.created": async (_ctx, event) => {
+		"charge.dispute.created": async (ctx, event) => {
 			console.error("Stripe dispute opened", event.data.object.id);
+			await ctx.runMutation(internal.problems.add, {
+				kind: "stripe",
+				detail: "Someone disputed a payment. Answer it in Stripe.",
+			});
 		},
-		"radar.early_fraud_warning.created": async (_ctx, event) => {
+		"radar.early_fraud_warning.created": async (ctx, event) => {
 			console.error("Stripe fraud warning", event.data.object.id);
+			await ctx.runMutation(internal.problems.add, {
+				kind: "stripe",
+				detail: "Fraud warning on a payment. Look at it in Stripe.",
+			});
 		},
 	},
 });

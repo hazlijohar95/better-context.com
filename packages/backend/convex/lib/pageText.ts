@@ -109,6 +109,25 @@ export function fitsInSnapshot(page: { text: string; blocks: Block[] }) {
 	);
 }
 
+const termsOf = (text: string) =>
+	new Set(text.toLowerCase().match(/[\p{L}]{4,}|\d[\d.,]*\d|\d/gu) ?? []);
+
+/** How much of `about` one block of the page covers at best, from 0 to 1. */
+export function coverage(
+	page: { text: string; blocks: readonly Block[] },
+	about: string,
+): number {
+	const wanted = termsOf(about);
+	let best = 0;
+	for (const { start, end } of page.blocks) {
+		const block = termsOf(page.text.slice(start, end));
+		let shared = 0;
+		for (const term of wanted) if (block.has(term)) shared++;
+		best = Math.max(best, shared);
+	}
+	return wanted.size === 0 ? 0 : best / wanted.size;
+}
+
 /**
  * The parts of a long page that share the most words with `about`, in page
  * order, with […] where something was left out. A short page comes back whole.

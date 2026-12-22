@@ -6,6 +6,8 @@ import { userAction } from "./lib/functions";
 import { leave } from "./referrals";
 
 const TABLES = [
+	"events",
+	"notices",
 	"evidence",
 	"claims",
 	"scriptVersions",

@@ -1,15 +1,17 @@
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
-import {
-	fail,
-	mine,
-	paidMutation,
-	userMutation,
-	userQuery,
-} from "./lib/functions";
+import { note } from "./events";
+import { fixesOf } from "./lib/fixes";
+import { requireNewDraft } from "./lib/free";
+import { fail, mine, userMutation, userQuery } from "./lib/functions";
 import { MAX_SCRIPT } from "./lib/input";
-import { quoteView } from "./lib/views";
+import { locator } from "./lib/locate";
+import { checked, claimView } from "./lib/views";
+import { keepIt } from "./quotes";
+
+/** More than any draft that fits has. */
+export const MOST_CLAIMS = 400;
 
 export const list = userQuery({
 	args: {},
@@ -51,26 +53,8 @@ export const claims = userQuery({
 		const claims = await ctx.db
 			.query("claims")
 			.withIndex("by_script", (q) => q.eq("scriptId", args.scriptId))
-			.take(200);
-		return await Promise.all(
-			claims.map(async ({ userId: _, queries: __, ...claim }) => {
-				const evidence = await ctx.db
-					.query("evidence")
-					.withIndex("by_claim", (q) => q.eq("claimId", claim._id))
-					.take(20);
-				const quotes = await Promise.all(
-					evidence.map(async ({ role, quoteId }) => {
-						const quote = await ctx.db.get("quotes", quoteId);
-						const source =
-							quote && (await ctx.db.get("sources", quote.sourceId));
-						return quote && source
-							? { role, ...quoteView(source, quote) }
-							: null;
-					}),
-				);
-				return { ...claim, evidence: quotes.filter((q) => q !== null) };
-			}),
-		);
+			.take(MOST_CLAIMS);
+		return await Promise.all(claims.map((claim) => claimView(ctx, claim)));
 	},
 });
 
@@ -78,14 +62,15 @@ function checkLength(body: string) {
 	if (body.length > MAX_SCRIPT) {
 		fail(
 			"refused",
-			`A script can have up to ${MAX_SCRIPT.toLocaleString("en")} characters.`,
+			`A draft can have up to ${MAX_SCRIPT.toLocaleString("en")} characters.`,
 		);
 	}
 }
 
-export const create = paidMutation({
+export const create = userMutation({
 	args: { body: v.string() },
 	handler: async (ctx, args) => {
+		await requireNewDraft(ctx, ctx.userId);
 		checkLength(args.body);
 		const firstLine = args.body.trim().split("\n")[0] ?? "";
 		const title =
@@ -94,7 +79,7 @@ export const create = paidMutation({
 				: firstLine;
 		return await ctx.db.insert("scripts", {
 			userId: ctx.userId,
-			title: title || "Untitled script",
+			title: title || "Untitled draft",
 			body: args.body,
 			revision: 0,
 			updatedAt: Date.now(),
@@ -154,6 +139,9 @@ export const save = userMutation({
 		}
 		if (args.replacing) {
 			await keepVersion(ctx, script, script.body, args.replacing);
+			if (args.replacing === "fix") {
+				await note(ctx, ctx.userId, "fixed", script._id);
+			}
 		}
 		const revision = script.revision + 1;
 		await ctx.db.patch("scripts", script._id, {
@@ -170,7 +158,7 @@ export const rename = userMutation({
 	handler: async (ctx, args) => {
 		const script = mine(ctx, await ctx.db.get("scripts", args.scriptId));
 		await ctx.db.patch("scripts", script._id, {
-			title: args.title.trim().slice(0, 200) || "Untitled script",
+			title: args.title.trim().slice(0, 200) || "Untitled draft",
 		});
 	},
 });
@@ -206,5 +194,42 @@ export const restore = userMutation({
 	handler: async (ctx, args) => {
 		const script = mine(ctx, await ctx.db.get("scripts", args.scriptId));
 		await ctx.db.patch("scripts", script._id, { deletedAt: undefined });
+	},
+});
+
+/**
+ * The finished text was taken out. What it rests on joins the Library, where it
+ * is read again every week, so the writer hears when a source changes.
+ */
+export const finish = userMutation({
+	args: { scriptId: v.id("scripts") },
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const script = mine(ctx, await ctx.db.get("scripts", args.scriptId));
+		await ctx.db.patch("scripts", script._id, { finishedAt: Date.now() });
+		await note(ctx, ctx.userId, "finished", script._id);
+		const find = locator(script.body);
+		const claims = await ctx.db
+			.query("claims")
+			.withIndex("by_script", (q) => q.eq("scriptId", script._id))
+			.take(MOST_CLAIMS);
+		const kept = new Set<Id<"quotes">>();
+		for (const claim of claims) {
+			if (claim.status !== "done" || claim.own) continue;
+			const view = await claimView(ctx, claim);
+			const lines = [claim.text, ...fixesOf(checked(view))];
+			if (!lines.some((line) => find(line) !== null)) continue;
+			const quoted = view.quotations.flatMap(({ found }) => found?.quote ?? []);
+			for (const quote of [...view.evidence, ...quoted]) {
+				if (!quote.kept) kept.add(quote._id);
+			}
+		}
+		// Each one can bring a page; the rest stay evidence without being re-read.
+		for (const quoteId of [...kept].slice(0, 60)) {
+			const quote = await ctx.db.get("quotes", quoteId);
+			// Taken out of the Library by hand, so it stays out.
+			if (quote?.deletedAt === undefined) await keepIt(ctx, quoteId);
+		}
+		return null;
 	},
 });

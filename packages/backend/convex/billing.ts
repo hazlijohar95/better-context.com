@@ -3,17 +3,25 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { env, internalQuery } from "./_generated/server";
+import { freeCheckOf } from "./lib/free";
 import { accessOf, fail, userAction, userQuery } from "./lib/functions";
 import { isInvited } from "./referrals";
 
-// One price, no free plan. Stripe's webhooks keep the subscription up to date
+// One price and no free plan, only one free check; see lib/free.ts. Stripe's webhooks keep the subscription up to date
 // (http.ts); `accessOf` in lib/functions.ts decides what it allows.
 
 export const stripe = new StripeSubscriptions(components.stripe, {});
 
 export const access = userQuery({
 	args: {},
-	handler: (ctx) => accessOf(ctx, ctx.userId),
+	handler: async (ctx) => {
+		const access = await accessOf(ctx, ctx.userId);
+		return {
+			...access,
+			/** The check someone gets before they ever pay. */
+			free: access.state === "none" ? await freeCheckOf(ctx, ctx.userId) : null,
+		};
+	},
 });
 
 export const payer = internalQuery({

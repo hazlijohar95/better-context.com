@@ -6,6 +6,7 @@ import { type MutationCtx, type QueryCtx, query } from "./_generated/server";
 import { count, earnedFrom, programOf } from "./commissions";
 import { newCode, parseCode, parseEmail } from "./lib/commission";
 import { accessOf, fail, userMutation, userQuery } from "./lib/functions";
+import { sha256 } from "./lib/hash";
 import { spend } from "./lib/limits";
 
 // Who invited whom. A friend belongs to the first link they signed in with, and
@@ -95,16 +96,6 @@ export const claim = userMutation({
 		return "claimed" as const;
 	},
 });
-
-async function sha256(text: string): Promise<string> {
-	const hash = await crypto.subtle.digest(
-		"SHA-256",
-		new TextEncoder().encode(text),
-	);
-	return [...new Uint8Array(hash)]
-		.map((byte) => byte.toString(16).padStart(2, "0"))
-		.join("");
-}
 
 /** Whether checkout should halve the first month. Asked before every checkout. */
 export async function isInvited(ctx: QueryCtx, userId: Id<"users">) {
