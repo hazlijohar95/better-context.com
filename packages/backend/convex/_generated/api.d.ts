@@ -17,6 +17,7 @@ import type * as commissions from "../commissions.js";
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as lib_ai from "../lib/ai.js";
+import type * as lib_check from "../lib/check.js";
 import type * as lib_cite from "../lib/cite.js";
 import type * as lib_commission from "../lib/commission.js";
 import type * as lib_functions from "../lib/functions.js";
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   http: typeof http;
   "lib/ai": typeof lib_ai;
+  "lib/check": typeof lib_check;
   "lib/cite": typeof lib_cite;
   "lib/commission": typeof lib_commission;
   "lib/functions": typeof lib_functions;

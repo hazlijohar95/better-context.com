@@ -130,12 +130,21 @@ function failureOf(code: string | undefined): ReadFailure {
 	return "unavailable";
 }
 
-export type Found = { url: string; title: string };
+export type Found = {
+	url: string;
+	title: string;
+	summary: string;
+	/** When it was published, as YYYY-MM-DD, if known. */
+	date?: string;
+};
 
 export async function searchWeb(query: string): Promise<Found[]> {
 	const { results } = await client().search(
 		{ query, index: { id: "web" }, limit: 8 },
 		{ timeout: 30_000, maxRetries: 1 },
 	);
-	return results.map(({ url, title }) => ({ url, title }));
+	return results.map(({ url, title, description, published_at }) => {
+		const date = publishedDate(published_at ?? undefined)?.value;
+		return { url, title, summary: description, ...(date ? { date } : {}) };
+	});
 }
