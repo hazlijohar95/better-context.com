@@ -4,9 +4,12 @@ import { CaretRightIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { useState } from "react";
+import featureTour from "wobli/icons/feature-tour";
+import noteTaking from "wobli/icons/note-taking";
 import { useAccess } from "../lib/access";
 import { AddBox } from "./add-box";
 import { PageTitle } from "./page-title";
+import { Picture } from "./picture";
 import { Page, ScreenTitle, TopBar } from "./screen";
 
 /** What someone new gets instead of empty lists: the one thing to do first. */
@@ -27,6 +30,7 @@ export function Welcome() {
 			<Page>
 				<div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-12 @3xl:py-20">
 					<div className="flex flex-col gap-2">
+						<Picture icon={noteTaking} />
 						<h2 className="text-2xl font-semibold tracking-tight text-balance">
 							{canStart
 								? `${name ? `${name}, what` : "What"} are you about to post?`
@@ -59,6 +63,7 @@ function SeeExample({ free }: { free: boolean }) {
 			to="/example"
 			className="group flex min-h-11 items-center gap-4 rounded-lg p-4 ring ring-kumo-hairline hover:bg-kumo-tint"
 		>
+			<Picture icon={featureTour} size={72} />
 			<span className="flex min-w-0 flex-1 flex-col gap-1">
 				<span className="font-medium">Look at a finished check</span>
 				<span className="text-sm text-pretty text-kumo-subtle">

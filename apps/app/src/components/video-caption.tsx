@@ -16,7 +16,9 @@ import { Tabs } from "@cloudflare/kumo/components/tabs";
 import { CopyIcon } from "@phosphor-icons/react";
 import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
+import liveCaptions from "wobli/icons/live-captions";
 import { attempt, copy } from "../lib/act";
+import { Picture } from "./picture";
 
 const NAMES = Object.keys(PLACES) as PlaceName[];
 const TABS = NAMES.map((value) => ({ value, label: PLACES[value].label }));
@@ -101,10 +103,13 @@ export function VideoCaption({
 						)}
 					</>
 				) : (
-					<p className="text-sm text-kumo-subtle">
-						No sources yet. They appear here once a check backs a line of your
-						draft.
-					</p>
+					<div className="flex items-center gap-4">
+						<Picture icon={liveCaptions} size={96} />
+						<p className="text-sm text-kumo-subtle">
+							No sources yet. They appear here once a check backs a line of your
+							draft.
+						</p>
+					</div>
 				)}
 			</section>
 			<div className="flex flex-wrap items-center gap-3">

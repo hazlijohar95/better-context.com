@@ -23,8 +23,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
+import teamInvite from "wobli/icons/team-invite";
 import { DataTable, LoadingRows, ROW } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
+import { Picture } from "../components/picture";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { Figures, Section } from "../components/section";
 import { attempt, toasts } from "../lib/act";
@@ -294,9 +296,12 @@ function Friends({ referrer }: { referrer: Referrer }) {
 			{friends.status === "LoadingFirstPage" ? (
 				<SkeletonLine className="w-48" />
 			) : friends.results.length === 0 ? (
-				<p className="text-kumo-subtle">
-					Nobody yet. A friend shows up here once they sign in with your link.
-				</p>
+				<div className="flex items-center gap-4">
+					<Picture icon={teamInvite} size={96} />
+					<p className="text-kumo-subtle">
+						Nobody yet. A friend shows up here once they sign in with your link.
+					</p>
+				</div>
 			) : (
 				<>
 					<p className="text-sm text-kumo-subtle">

@@ -11,7 +11,6 @@ import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { Input, InputArea } from "@cloudflare/kumo/components/input";
-import { Loader } from "@cloudflare/kumo/components/loader";
 import { Popover } from "@cloudflare/kumo/components/popover";
 import {
 	ArrowSquareOutIcon,
@@ -25,8 +24,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
+import documentScan from "wobli/icons/document-scan";
 import { z } from "zod";
 import { PageTitle } from "../components/page-title";
+import { Picture } from "../components/picture";
 import { QuoteItem } from "../components/quote";
 import { Reader } from "../components/reader";
 import {
@@ -447,11 +448,11 @@ function DateEditor({ source }: { source: Source }) {
 
 function Reading({ host }: { host: string }) {
 	return (
-		<div className="flex flex-col gap-6" role="status">
-			<p className="flex items-center gap-2 text-kumo-subtle">
-				<Loader size={16} /> Reading {host}. You can leave, it carries on.
+		<div className="flex flex-col items-center py-12 text-center" role="status">
+			<Picture icon={documentScan} busy />
+			<p className="text-kumo-subtle">
+				Reading {host}. You can leave, it carries on.
 			</p>
-			<LoadingText label="" />
 		</div>
 	);
 }

@@ -14,7 +14,9 @@ import {
 } from "@convex-dev/auth/methods/google/react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { type ReactNode, useState } from "react";
+import welcomeWave from "wobli/icons/welcome-wave";
 import { OpenDoor, PrivacyLink } from "./components/front-door";
+import { Picture } from "./components/picture";
 import { Specimen } from "./components/specimen";
 import { GoogleLogo } from "./google-logo";
 import { copy } from "./lib/act";
@@ -33,11 +35,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
 	return isAuthenticated ? children : <SignIn />;
 }
 
-export function Waiting({ children }: { children?: ReactNode }) {
+export function Waiting({
+	children,
+	picture = <Loader aria-label="Loading" />,
+}: {
+	children?: ReactNode;
+	/** Shown instead of the spinner, for a wait that takes a while. */
+	picture?: ReactNode;
+}) {
 	const stuck = useNeverConnected();
 	return (
 		<main className="grid min-h-dvh place-content-center justify-items-center gap-4 p-6 text-center">
-			<Loader aria-label="Loading" />
+			{picture}
 			{children}
 			{stuck && (
 				<div role="status" className="flex flex-col items-center gap-3">
@@ -89,6 +98,7 @@ function SignIn() {
 					? `${invite.name ?? "A friend"} invited you to Better Context`
 					: "Sign in to check a draft"
 			}
+			picture={<Picture icon={welcomeWave} />}
 			inside={<Specimen />}
 		>
 			<p className="text-pretty text-kumo-subtle">

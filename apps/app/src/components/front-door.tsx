@@ -3,14 +3,17 @@ import type { ReactNode } from "react";
 /** The page before the app: subscribing. */
 export function FrontDoor({
 	title,
+	picture,
 	children,
 }: {
 	title: string;
+	picture: ReactNode;
 	children: ReactNode;
 }) {
 	return (
 		<main className="grid min-h-dvh place-items-center bg-kumo-canvas p-4">
 			<div className="flex w-full max-w-sm flex-col gap-4 rounded-lg bg-kumo-base p-6 ring ring-kumo-hairline">
+				{picture}
 				<h1 className="text-lg font-semibold">{title}</h1>
 				{children}
 			</div>
@@ -21,10 +24,12 @@ export function FrontDoor({
 /** The same for signing in, beside something from inside. */
 export function OpenDoor({
 	title,
+	picture,
 	children,
 	inside,
 }: {
 	title: string;
+	picture: ReactNode;
 	children: ReactNode;
 	/** What they get, for someone who hasn't been in yet. */
 	inside: ReactNode;
@@ -34,6 +39,7 @@ export function OpenDoor({
 			<div className="flex flex-col px-6 py-6 lg:px-10">
 				<p className="font-semibold">Better Context</p>
 				<div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 py-12">
+					{picture}
 					<h1 className="text-2xl font-semibold tracking-tight text-balance">
 						{title}
 					</h1>
