@@ -1,5 +1,7 @@
 import { api } from "@better-context/backend/api";
 import type { Id } from "@better-context/backend/dataModel";
+import { isObject, joined } from "@better-context/backend/lib/labs/answer";
+import { aboutOf } from "@better-context/backend/lib/labs/history";
 import { mostOf } from "@better-context/backend/lib/labs/most";
 import type { LabPage } from "@better-context/backend/lib/labs/pages";
 import {
@@ -23,31 +25,37 @@ import { curlOf } from "../../lib/labs/curl";
 import {
 	build,
 	draftOf,
-	isObject,
 	label,
 	type Problem,
 	same,
 } from "../../lib/labs/draft";
 import { isFree, priceOf } from "../../lib/labs/price";
-import { joined } from "../../lib/labs/read";
-import { type Answer, change, useVisit, visitOf } from "../../lib/labs/visits";
+import {
+	type Answer,
+	change,
+	type Opening,
+	useVisit,
+	visitOf,
+} from "../../lib/labs/visits";
 import { glide, ownPane } from "../screen";
 import { Any, Fields } from "./fields";
 import { Outcome, Waiting } from "./outcome";
+import { Start } from "./start";
 
 /** One endpoint: what to ask on the left, what came back on the right. */
 export function Lab({
 	visit: key,
 	page,
 	endpoint,
-	given,
+	opening,
 	owner,
 }: {
 	/** Names this page and what it was opened with. */
 	visit: string;
 	page: LabPage;
 	endpoint: Endpoint;
-	given: Record<string, string> | undefined;
+	/** What the form says at first, and an answer from before if it opens one. */
+	opening: () => Opening;
 	/** Uses our own account: no limit, and its logs are theirs to see. */
 	owner: boolean;
 }) {
@@ -56,8 +64,9 @@ export function Lab({
 	const uploadUrl = useMutation(api.labs.uploadUrl);
 	const offline = useOffline();
 	const credits = useLabCredits();
-	const { draft, raw, since, answer, asked } = useVisit(key, () =>
-		draftOf(input, { ...page.start, ...given }),
+	const { draft, raw, since, answer, asked, about, runId } = useVisit(
+		key,
+		opening,
 	);
 	const running = since !== null;
 	const [problems, setProblems] = useState<Problem[]>([]);
@@ -110,36 +119,47 @@ export function Lab({
 		change(key, { since: Date.now() });
 		const result = await attempt(
 			"Nothing came back",
-			(async (): Promise<Answer> => {
+			(async (): Promise<{ answer: Answer; runId?: Id<"labRuns"> }> => {
 				const upload = file && (await put(await uploadUrl(), file));
 				const answered = await call({
 					endpoint: page.endpoint,
+					page: page.slug,
 					input: JSON.stringify(request),
 					...(upload ? { file: upload } : {}),
+					...(file ? { name: file.name } : {}),
+					...(before !== undefined && runId ? { adds: runId } : {}),
 				});
-				if (!answered.ok) return answered;
+				if (!answered.ok) return { answer: answered };
 				const json =
 					answered.json ?? (await (await fetch(answered.url ?? "")).text());
-				return { ok: true, value: valueIn(json), ms: answered.ms };
+				return {
+					answer: { ok: true, value: valueIn(json), ms: answered.ms },
+					...(answered.runId ? { runId: answered.runId } : {}),
+				};
 			})(),
 		);
 		if (!result) return change(key, { since: null });
-		if (before !== undefined && !result.ok) {
+		const { answer: next } = result;
+		if (before !== undefined && !next.ok) {
 			// What is already there stays.
 			toasts.add({
 				title: "There’s no more for now",
-				description: result.message,
+				description: next.message,
 				variant: "error",
 			});
 			return change(key, { since: null });
 		}
 		change(key, {
 			since: null,
-			asked: request,
+			// More of the same is still about the same.
+			...(before === undefined
+				? { asked: request, about: aboutOf(request, file?.name) }
+				: {}),
+			runId: result.runId ?? null,
 			answer:
-				before !== undefined && result.ok
-					? { ...result, value: joined(before, result.value) }
-					: result,
+				before !== undefined && next.ok
+					? { ...next, value: joined(before, next.value) }
+					: next,
 		});
 	};
 
@@ -191,7 +211,6 @@ export function Lab({
 	};
 
 	const rest = answer?.ok ? theRest(endpoint, asked, answer.value) : undefined;
-	const isFresh = !answer && !running;
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col overflow-y-auto @4xl:flex-row @4xl:overflow-hidden">
@@ -203,25 +222,15 @@ export function Lab({
 					event.preventDefault();
 					start();
 				}}
+				onKeyDown={(event) => {
+					// In a box of several lines, Enter alone starts the next one.
+					if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey))
+						return;
+					event.preventDefault();
+					start();
+				}}
 			>
 				<p className="text-pretty text-kumo-subtle">{page.about}</p>
-				{isFresh && !given && page.tries && (
-					<div className="flex flex-wrap items-center gap-2 text-sm">
-						<span className="text-kumo-subtle">Try</span>
-						{page.tries.map(({ label: name, input: request }) => (
-							<Button
-								key={name}
-								size="sm"
-								onClick={() => {
-									setProblems([]);
-									change(key, { draft: draftOf(input, request), raw: null });
-								}}
-							>
-								{name}
-							</Button>
-						))}
-					</div>
-				)}
 				{endpoint.file && (
 					<FilePicker
 						file={file}
@@ -251,7 +260,7 @@ export function Lab({
 				) : (
 					<Any
 						shape={input}
-						title="Kind"
+						title={page.form ? "What to get" : "Kind"}
 						help={undefined}
 						required
 						draft={draft}
@@ -277,7 +286,7 @@ export function Lab({
 						variant="primary"
 						loading={running}
 						disabled={blocked !== undefined}
-						title={blocked}
+						title={blocked ?? "⌘ or Ctrl + Enter"}
 					>
 						{endpoint.method === "delete" ? "Delete" : "Run"}
 					</Button>
@@ -326,6 +335,8 @@ export function Lab({
 						page={page}
 						endpoint={endpoint}
 						answer={answer}
+						asked={asked}
+						about={about}
 						owner={owner}
 						more={
 							rest && answer.ok
@@ -335,7 +346,13 @@ export function Lab({
 						loadingMore={running}
 					/>
 				) : (
-					<p className="p-6 text-kumo-subtle">The result shows up here.</p>
+					<Start
+						page={page}
+						onTry={(request) => {
+							setProblems([]);
+							change(key, { draft: draftOf(input, request), raw: null });
+						}}
+					/>
 				)}
 			</section>
 			{page.confirm && (

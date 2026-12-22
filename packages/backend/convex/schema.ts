@@ -110,7 +110,32 @@ export default defineSchema({
 		/** Sites a check searches first, and ones it never uses; see `Sites`. */
 		trusted: v.optional(v.array(v.string())),
 		blocked: v.optional(v.array(v.string())),
+		/** Doesn't want answers from Labs kept. */
+		noLabHistory: v.optional(v.boolean()),
 	}).index("by_owner", ["owner"]),
+
+	/**
+	 * What someone looked up in Labs, so an answer they paid for is still there
+	 * tomorrow. Goes after 30 days; see labRuns.ts.
+	 */
+	labRuns: defineTable({
+		userId: v.id("users"),
+		/** The page of Labs, by its slug. */
+		page: v.string(),
+		/** What it was about: an address, a question, the name of a file. */
+		about: v.string(),
+		/** The request as JSON, without what could be a secret. */
+		input: v.string(),
+		/** The answer as JSON. Nothing else points at this file. */
+		file: v.id("_storage"),
+		credits: v.optional(v.number()),
+		ms: v.number(),
+		deletedAt: v.optional(v.number()),
+	})
+		.index("by_user", ["userId", "deletedAt"])
+		.index("by_user_and_page", ["userId", "page", "deletedAt"])
+		.index("by_file", ["file"])
+		.index("by_deleted", ["deletedAt"]),
 
 	/** A page someone saved, or one a check found. */
 	sources: defineTable({

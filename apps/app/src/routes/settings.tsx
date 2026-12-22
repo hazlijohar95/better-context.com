@@ -1,23 +1,34 @@
 import { api } from "@better-context/backend/api";
 import { formatDay } from "@better-context/backend/lib/cite";
 import { formatMoney } from "@better-context/backend/lib/commission";
-import { PRICE } from "@better-context/backend/lib/plan";
+import {
+	CLAIM_DAYS,
+	LAB_CREDITS,
+	LAB_DAYS,
+	PRICE,
+} from "@better-context/backend/lib/plan";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { Input } from "@cloudflare/kumo/components/input";
 import { SkeletonLine } from "@cloudflare/kumo/components/loader";
+import { Meter } from "@cloudflare/kumo/components/meter";
+import { Radio } from "@cloudflare/kumo/components/radio";
+import { Switch } from "@cloudflare/kumo/components/switch";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { ClaimsLeft } from "../components/claims-left";
 import { PrivacyLink } from "../components/front-door";
+import { ClearRuns, useLatestRuns } from "../components/labs/runs";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { Section } from "../components/section";
 import { Sites } from "../components/sites";
-import { type Access, useStripe } from "../lib/access";
-import { attempt } from "../lib/act";
+import { type Access, useLabCredits, useStripe } from "../lib/access";
+import { attempt, download, fileName } from "../lib/act";
+import { everything } from "../lib/take-out";
+import { setTheme, type Theme, useTheme } from "../lib/theme";
 
 export const Route = createFileRoute("/settings")({ component: Settings });
 
@@ -47,6 +58,13 @@ function Settings() {
 							)}
 						</p>
 					</Section>
+					<Section title="Appearance">
+						<Appearance />
+					</Section>
+					<Section id="labs" title="Labs">
+						<Credits />
+						{user && <History on={user.labHistory} />}
+					</Section>
 					{user && user.emails !== null && (
 						<Section title="Email">
 							<Emails on={user.emails} />
@@ -61,13 +79,21 @@ function Settings() {
 						<p className="text-kumo-subtle">
 							Checking sends the whole draft to Anthropic’s AI, with parts of
 							the pages and files it is checked against. Only searches about its
-							claims go to a search engine. <PrivacyLink />
+							claims go to a search engine. What you ask in Labs goes to
+							Context.dev. <PrivacyLink />
 						</p>
+					</Section>
+					<Section title="Your data">
+						<p className="text-kumo-subtle">
+							Your drafts, the pages in your Library and the quotes you kept, in
+							one Markdown file. You can always take it, subscribed or not.
+						</p>
+						<TakeOut />
 					</Section>
 					<Section title="Delete account">
 						<p className="text-kumo-subtle">
-							Cancels your subscription now and deletes every page, file, quote
-							and draft. This can’t be undone.
+							Cancels your subscription now and deletes every page, file, quote,
+							draft and answer from Labs. This can’t be undone.
 						</p>
 						<DeleteAccount />
 					</Section>
@@ -85,22 +111,129 @@ function Emails({ on }: { on: boolean }) {
 		},
 	);
 	return (
-		<label className="flex items-start gap-2">
-			<input
-				type="checkbox"
-				className="mt-1"
+		<div className="flex flex-col gap-1">
+			<Switch
+				label="Tell me when a page no longer says what I quoted"
 				checked={on}
-				onChange={(event) =>
-					attempt("That wasn’t saved", setEmail({ on: event.target.checked }))
+				onCheckedChange={(next) =>
+					attempt("That wasn’t saved", setEmail({ on: next }))
 				}
 			/>
-			<span>
-				Tell me when a page no longer says what I quoted
-				<span className="block text-sm text-kumo-subtle">
-					At most one email a day.
-				</span>
-			</span>
-		</label>
+			<p className="text-sm text-kumo-subtle">At most one email a day.</p>
+		</div>
+	);
+}
+
+const THEMES: { value: Theme; label: string }[] = [
+	{ value: "light", label: "Light" },
+	{ value: "dark", label: "Dark" },
+	{ value: "system", label: "Same as this device" },
+];
+
+function Appearance() {
+	const theme = useTheme();
+	return (
+		<Radio.Group<Theme>
+			appearance="segmented"
+			value={theme}
+			onValueChange={setTheme}
+			description="For this browser only."
+		>
+			<Radio.Legend className="sr-only">Appearance</Radio.Legend>
+			{THEMES.map(({ value, label }) => (
+				<Radio.Item key={value} value={value} label={label} />
+			))}
+		</Radio.Group>
+	);
+}
+
+function Credits() {
+	const credits = useLabCredits();
+	if (!credits) {
+		return (
+			<p className="text-kumo-subtle">
+				A subscription comes with {LAB_CREDITS} credits every {CLAIM_DAYS} days.
+			</p>
+		);
+	}
+	const { left, fullAt } = credits;
+	return (
+		<div className="w-full max-w-sm">
+			<Meter
+				label="Credits used"
+				value={LAB_CREDITS - left}
+				max={LAB_CREDITS}
+				customValue={`${LAB_CREDITS - left} of ${LAB_CREDITS}`}
+			/>
+			<p className="mt-1.5 text-sm text-kumo-subtle">
+				{fullAt === null
+					? `${LAB_CREDITS} every ${CLAIM_DAYS} days`
+					: `${left} left. Starts again ${formatDay(fullAt)}`}
+			</p>
+		</div>
+	);
+}
+
+function History({ on }: { on: boolean }) {
+	const setKept = useMutation(api.labRuns.setKept).withOptimisticUpdate(
+		(store, { on }) => {
+			const user = store.getQuery(api.users.current, {});
+			if (user) {
+				store.setQuery(api.users.current, {}, { ...user, labHistory: on });
+			}
+		},
+	);
+	const some = useLatestRuns(1).length > 0;
+	return (
+		<>
+			<div className="flex flex-col gap-1">
+				<Switch
+					label="Keep what Labs finds"
+					checked={on}
+					onCheckedChange={(next) =>
+						attempt("That wasn’t saved", setKept({ on: next }))
+					}
+				/>
+				<p className="text-sm text-kumo-subtle">
+					For {LAB_DAYS} days, so you can open an answer again without paying
+					twice.
+				</p>
+			</div>
+			{some && (
+				<div className="flex items-center gap-4">
+					<ClearRuns />
+					<Link to="/labs/history" className="text-kumo-link underline">
+						See your history
+					</Link>
+				</div>
+			)}
+		</>
+	);
+}
+
+function TakeOut() {
+	const convex = useConvex();
+	const [busy, setBusy] = useState(false);
+	return (
+		<Button
+			loading={busy}
+			onClick={async () => {
+				setBusy(true);
+				const text = await attempt(
+					"It wasn’t put together",
+					everything(convex),
+				);
+				setBusy(false);
+				if (text === undefined) return;
+				const day = new Date().toISOString().slice(0, 10);
+				download(
+					fileName(`better context ${day}`, "md"),
+					new Blob([text], { type: "text/markdown" }),
+				);
+			}}
+		>
+			Download everything
+		</Button>
 	);
 }
 

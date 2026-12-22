@@ -52,10 +52,10 @@ export const current = query({
 		const userId = await getAuthUserId(ctx);
 		const user = userId && (await ctx.db.get("users", userId));
 		if (!user) return null;
-		const { noEmail, ...rest } = user;
+		const { noEmail, noLabHistory, ...rest } = user;
 		/** Whether we write when a quote is gone. Null while email isn't set up. */
 		const emails = emailWorks() ? !noEmail : null;
-		return { ...rest, emails };
+		return { ...rest, emails, labHistory: !noLabHistory };
 	},
 });
 

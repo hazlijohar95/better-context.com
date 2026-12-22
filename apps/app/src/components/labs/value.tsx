@@ -1,3 +1,4 @@
+import { isObject } from "@better-context/backend/lib/labs/answer";
 import type { Next } from "@better-context/backend/lib/labs/pages";
 import type { Json, JsonObject } from "@better-context/backend/lib/labs/spec";
 import { Button } from "@cloudflare/kumo/components/button";
@@ -6,7 +7,7 @@ import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { attempt, download } from "../../lib/act";
-import { isObject, label } from "../../lib/labs/draft";
+import { label } from "../../lib/labs/draft";
 import {
 	at,
 	type Bar,
@@ -25,6 +26,7 @@ import {
 } from "../../lib/labs/read";
 import { ROW } from "../data-table";
 import { LongText } from "./long-text";
+import { SavePage, SavesProvider, useSaves } from "./save";
 
 // Any answer from Context.dev, laid out so it can be read; lib/labs/read.ts
 // decides what is a table, a card, a picture or a chart.
@@ -149,6 +151,7 @@ function Items({
 					// biome-ignore lint/suspicious/noArrayIndexKey: an answer only grows
 					<li key={index}>
 						<Value value={item} trail={trail} />
+						<Leads item={item} links={each} />
 					</li>
 				))}
 			</ul>,
@@ -173,7 +176,7 @@ function Items({
 						) : (
 							<Value value={item} trail={trail} />
 						)}
-						<NextLinks links={each ?? []} from={item} />
+						<Leads item={item} links={each} />
 					</li>
 				);
 			})}
@@ -227,7 +230,12 @@ function OneCard({ card, trail }: { card: Card; trail: string }) {
 								{text}
 							</p>
 						)}
-						{names.length > 0 && <Value value={rest} trail={trail} />}
+						{names.length > 0 && (
+							// Links inside a result aren't results.
+							<SavesProvider value={false}>
+								<Value value={rest} trail={trail} />
+							</SavesProvider>
+						)}
 					</div>
 				</details>
 			)}
@@ -283,7 +291,7 @@ function Rows({
 							})}
 							{each && (
 								<Table.Cell>
-									<NextLinks links={each} from={item} />
+									<Leads item={item} links={each} />
 								</Table.Cell>
 							)}
 						</Table.Row>
@@ -339,13 +347,33 @@ function Bars({ bars, of }: { bars: Bar[]; of: string }) {
 	);
 }
 
+/** What to do with one result: go on with it, or keep the page it is about. */
+function Leads({
+	item,
+	links = [],
+}: {
+	item: Json;
+	links: readonly Next[] | undefined;
+}) {
+	const saves = useSaves();
+	const href = typeof item === "string" ? item : cardOf(item)?.href;
+	return (
+		<NextLinks links={links} from={item}>
+			{saves && href && /^https?:/.test(href) && <SavePage url={href} quiet />}
+		</NextLinks>
+	);
+}
+
 /** Where a result can lead, for the ones it has everything for. */
 export function NextLinks({
 	links,
 	from,
+	children,
 }: {
 	links: readonly Next[];
 	from: Json;
+	/** Something else to do, after the links. */
+	children?: ReactNode;
 }) {
 	const ready = links.flatMap((link) => {
 		const given: Record<string, string> = { ...link.also };
@@ -356,7 +384,7 @@ export function NextLinks({
 		}
 		return [{ ...link, given }];
 	});
-	if (ready.length === 0) return null;
+	if (ready.length === 0 && !children) return null;
 	return (
 		<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
 			{ready.map(({ to, label: text, given }) => (
@@ -370,6 +398,7 @@ export function NextLinks({
 					{text}
 				</Link>
 			))}
+			{children}
 		</div>
 	);
 }

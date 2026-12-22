@@ -9,7 +9,7 @@ export type Shape =
 	/** `options` names a list in `OPTIONS`, because many fields share one. */
 	| { kind: "choice"; options: string; default?: string }
 	/** Always the same, such as the `type` that tells one variant from another. */
-	| { kind: "fixed"; value: string | null }
+	| { kind: "fixed"; value: Json }
 	/** An object of any shape, such as a JSON Schema. */
 	| { kind: "json"; example?: string }
 	/** Names and values, such as HTTP headers. */
@@ -20,6 +20,8 @@ export type Shape =
 
 export type Field = {
 	name: string;
+	/** In place of the name in words. */
+	title?: string;
 	shape: Shape;
 	required?: true;
 	help?: string;

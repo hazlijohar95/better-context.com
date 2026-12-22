@@ -39,7 +39,7 @@ function Marked({
 				key={key}
 				className={
 					Tag === "del"
-						? "decoration-kumo-danger"
+						? "decoration-(--text-color-kumo-danger)"
 						: "marker rounded-sm no-underline"
 				}
 			>

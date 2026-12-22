@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { change, useVisit, visitOf } from "../src/lib/labs/visits";
 
 function Page({ name }: { name: string }) {
-	useVisit(name, () => undefined);
+	useVisit(name, () => ({ draft: undefined }));
 	return null;
 }
 

@@ -103,7 +103,7 @@
 	.claim-contradicted,
 	.claim-misquoted,
 	.claim-link {
-		text-decoration-color: var(--color-kumo-danger);
+		text-decoration-color: var(--text-color-kumo-danger);
 		text-decoration-style: wavy;
 	}
 	.claim-kept {
@@ -172,6 +172,21 @@
 	--color-kumo-brand-hover: var(--color-brand-hover);
 	--color-kumo-success: var(--color-ok);
 	--color-kumo-danger: var(--color-danger);
+}
+
+/* The same on dark, on Kumo's own surfaces. */
+[data-mode="dark"] {
+	--text-color-kumo-default: var(--color-night-ink);
+	--text-color-kumo-strong: var(--color-night-ink);
+	--text-color-kumo-subtle: var(--color-night-ink-2);
+	--text-color-kumo-placeholder: var(--color-night-ink-2);
+	--text-color-kumo-brand: var(--color-brand-night);
+	--text-color-kumo-link: var(--color-brand-night);
+	--text-color-kumo-info: var(--color-brand-night);
+	--color-kumo-brand: var(--color-brand);
+	--color-kumo-brand-hover: var(--color-brand-hover);
+	--color-kumo-danger: var(--color-danger);
+	--color-marker: var(--color-marker-night);
 }
 
 /* A finger needs 44px. A mouse doesn't, and gets the denser lists. */

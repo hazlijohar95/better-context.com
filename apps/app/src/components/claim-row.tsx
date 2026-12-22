@@ -67,19 +67,19 @@ export const LOOKS: Record<
 		label: "Contradicted",
 		icon: <XCircleIcon weight="fill" className="text-kumo-danger" />,
 		ink: "text-kumo-danger",
-		line: "bg-kumo-danger",
+		line: "bg-(--text-color-kumo-danger)",
 	},
 	misquoted: {
 		label: "The quote’s words differ",
 		icon: <QuotesIcon weight="fill" className="text-kumo-danger" />,
 		ink: "text-kumo-danger",
-		line: "bg-kumo-danger",
+		line: "bg-(--text-color-kumo-danger)",
 	},
 	link: {
 		label: "Your link doesn’t say this",
 		icon: <LinkBreakIcon weight="bold" className="text-kumo-danger" />,
 		ink: "text-kumo-danger",
-		line: "bg-kumo-danger",
+		line: "bg-(--text-color-kumo-danger)",
 	},
 	unquoted: {
 		label: "Quote not found",

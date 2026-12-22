@@ -27,6 +27,12 @@ crons.interval(
 	internal.labs.sweep,
 	{},
 );
+crons.interval(
+	"forget old answers from Labs",
+	{ hours: 24 },
+	internal.labRuns.expire,
+	{},
+);
 crons.interval("empty the trash", { hours: 24 }, internal.trash.empty, {});
 crons.interval(
 	"release held commissions",

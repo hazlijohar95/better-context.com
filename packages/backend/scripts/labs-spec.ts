@@ -179,7 +179,7 @@ function titleOf(schema: Node, shape: Shape, field: string): string {
 			? shape.fields.find(({ shape: s }) => s.kind === "fixed")?.shape
 			: undefined;
 	const words =
-		kind?.kind === "fixed" && kind.value !== null
+		kind?.kind === "fixed" && typeof kind.value === "string"
 			? kind.value.replace(/[_-]/g, " ")
 			: (text(schema.title) ?? field);
 	const title = text(schema.title);

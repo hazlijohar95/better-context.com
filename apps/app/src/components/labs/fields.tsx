@@ -8,6 +8,7 @@ import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import {
 	applies,
+	carried,
 	type Draft,
 	groupFields,
 	isRequired,
@@ -17,6 +18,7 @@ import {
 	textOf,
 	variantOf,
 } from "../../lib/labs/draft";
+import { Describe } from "./describe";
 
 type Slot = {
 	draft: Draft;
@@ -90,7 +92,7 @@ function One({
 	return (
 		<Any
 			shape={field.shape}
-			title={label(field.name)}
+			title={field.title ?? label(field.name)}
 			help={field.help}
 			required={isRequired(field)}
 			draft={values[field.name]}
@@ -180,7 +182,21 @@ export function Any(props: InputProps) {
 					placeholder={shape.default?.toString()}
 				/>
 			);
-		case "json":
+		case "json": {
+			const style = styleOf(path);
+			if (style) {
+				return (
+					<Describe
+						style={style}
+						title="What to bring back"
+						json={textOf(draft)}
+						onChange={onChange}
+						error={error}
+						example={shape.example}
+						help={shared.description}
+					/>
+				);
+			}
 			return (
 				<InputArea
 					{...written}
@@ -190,6 +206,7 @@ export function Any(props: InputProps) {
 					placeholder={shape.example ?? "{ }"}
 				/>
 			);
+		}
 		case "pairs":
 			return (
 				<InputArea
@@ -266,6 +283,12 @@ export function Any(props: InputProps) {
 			);
 		}
 	}
+}
+
+/** JSON that only says which fields to bring back can be written as a list. */
+function styleOf(path: string) {
+	if (/(^|\.)jsonParams\.schema$/.test(path)) return "schema";
+	return /(^|\.)json_format$/.test(path) ? "example" : null;
 }
 
 function Inside({ field, draft, ...slot }: Slot & { field: Field }) {
@@ -352,7 +375,8 @@ function Variants({ shape, error, ...props }: With<"variants">) {
 	return (
 		<div className="flex flex-col gap-4">
 			<Choice
-				label={titled(title, required)}
+				// One that is needed starts on the first, so it is never missing.
+				label={title}
 				description={help && <Help>{help}</Help>}
 				{...(error && !picked ? { error } : {})}
 				options={shape.variants.map((one, index) => ({
@@ -361,16 +385,26 @@ function Variants({ shape, error, ...props }: With<"variants">) {
 				}))}
 				unset={required ? null : "Not set"}
 				value={pick === null ? "" : String(pick)}
-				onValueChange={(next) =>
+				onValueChange={(next) => {
+					const to = next === "" ? undefined : shape.variants[Number(next)];
 					onChange(
-						next === ""
-							? undefined
-							: { kind: "variant", pick: Number(next), value: undefined },
-					)
-				}
+						to && {
+							kind: "variant",
+							pick: Number(next),
+							value: carried(picked?.shape, to.shape, value),
+						},
+					);
+				}}
 			/>
 			{picked && picked.shape.kind !== "fixed" && (
-				<div className="flex flex-col gap-4 border-l-2 border-kumo-hairline pl-3">
+				<div
+					className={
+						// The whole form is one of these at times, and isn't inside anything.
+						path === ""
+							? "flex flex-col gap-5"
+							: "flex flex-col gap-4 border-l-2 border-kumo-hairline pl-3"
+					}
+				>
 					{picked.shape.kind === "group" ? (
 						<Fields {...slot} fields={picked.shape.fields} lead={[]} />
 					) : (

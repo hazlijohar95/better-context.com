@@ -6,10 +6,11 @@ import {
 	createRootRoute,
 	HeadContent,
 	Outlet,
+	ScriptOnce,
 	Scripts,
 	useLocation,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { z } from "zod";
 import { AuthGate } from "../auth-gate";
 import { NotHere, PageError } from "../components/not-here";
@@ -18,6 +19,7 @@ import { Shell } from "../components/shell";
 import { convex } from "../convex";
 import { toasts } from "../lib/act";
 import { useRememberInvite } from "../lib/invite";
+import { followTheme, THEME_SCRIPT } from "../lib/theme";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -39,8 +41,10 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
 	return (
-		<html lang="en" data-mode="light">
+		// The script below may have changed the mode by the time React looks.
+		<html lang="en" data-mode="light" suppressHydrationWarning>
 			<head>
+				<ScriptOnce>{THEME_SCRIPT}</ScriptOnce>
 				<HeadContent />
 			</head>
 			<body className="text-base text-kumo-default antialiased">
@@ -56,6 +60,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 function App() {
 	const { pathname } = useLocation();
 	useRememberInvite(pathname);
+	useEffect(followTheme, []);
 	return (
 		<AuthGate>
 			<PlanGate>

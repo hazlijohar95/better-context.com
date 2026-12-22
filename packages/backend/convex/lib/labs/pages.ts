@@ -1,7 +1,9 @@
-import type { JsonObject } from "./spec";
+import { MADE } from "./made";
+import type { JsonObject, Shape } from "./spec";
 
 // The screens in Labs: one per Context.dev endpoint, in our words. What each one
-// takes and costs comes from endpoints.gen.ts.
+// takes and costs comes from endpoints.gen.ts. The ones in made.ts share an
+// endpoint and ask for one thing only.
 
 /** Goes on from a result to another page, with what the result already says. */
 export type Next = {
@@ -36,6 +38,12 @@ export type LabPage = {
 	next?: Next[];
 	/** For each thing in a list of results. */
 	each?: Next[];
+	/** Asks for this in place of everything the endpoint takes. */
+	form?: Shape;
+	/** What it costs, when that is less than the endpoint can. */
+	cost?: string;
+	/** What can go in the Library: the page asked for, what was found, or the file. */
+	saves?: "page" | "found" | "file";
 };
 
 const readPage: Next = { to: "scrape", label: "Read it", take: { url: "url" } };
@@ -87,7 +95,14 @@ const policyLinks: Next[] = [
 const POLICY_REACH =
 	"A policy for the organization or for our API key also decides which pages Better Context can read for everyone who uses it.";
 
-export const GROUPS: { title: string; pages: LabPage[] }[] = [
+export type Group = {
+	title: string;
+	pages: LabPage[];
+	/** About our Context.dev account, not something to look up. */
+	ours?: true;
+};
+
+export const GROUPS: Group[] = [
 	{
 		title: "Read pages and files",
 		pages: [
@@ -118,9 +133,10 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				endpoint: "POST /web/scrape",
 				title: "Scrape a page",
 				about:
-					"Text, HTML, a screenshot, images, products, fields you describe, or data from sites such as Amazon, Reddit, TikTok and Google Maps.",
+					"Text, HTML, a screenshot, images, products, or fields you describe.",
 				lead: ["formats"],
 				start: { formats: { markdown: true } },
+				saves: "page",
 			},
 			{
 				slug: "crawl",
@@ -135,6 +151,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				about: "Follows links from one page and returns the text of each.",
 				start: { maxPages: 10 },
 				lead: ["maxPages", "maxDepth", "urlRegex"],
+				saves: "found",
 			},
 			{
 				slug: "map",
@@ -149,6 +166,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				about: "Lists the addresses on a site, or only those about a topic.",
 				lead: ["search", "maxLinks"],
 				each: [readPage],
+				saves: "found",
 			},
 			{
 				slug: "parse",
@@ -157,9 +175,11 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				about:
 					"Turns a PDF, Word, Excel or PowerPoint file or a picture into text.",
 				lead: ["ocr", "describeFigures"],
+				saves: "file",
 			},
 		],
 	},
+	{ title: "Videos, posts and reviews", pages: MADE },
 	{
 		title: "Search and answers",
 		pages: [
@@ -183,12 +203,24 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 							limit: 10,
 						},
 					},
+					{
+						label: "Laws and official records",
+						input: {
+							query: "influencer advertising disclosure rules",
+							index: {
+								id: "web",
+								includeDomains: ["ftc.gov", "gov.uk", "europa.eu"],
+							},
+							limit: 10,
+						},
+					},
 				],
 				endpoint: "POST /search",
 				title: "Search",
 				about: "The web, news, papers, people or companies, from one box.",
 				lead: ["index", "limit"],
 				each: [readPage],
+				saves: "found",
 			},
 			{
 				slug: "answer",
@@ -207,6 +239,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				about:
 					"Researches the web and answers with its sources. Fast costs 10 credits, and ultra 100.",
 				lead: ["mode", "json_format"],
+				saves: "found",
 			},
 			{
 				slug: "news",
@@ -227,6 +260,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				about: "Articles about a topic, a company or a stock.",
 				lead: ["filterBy", "limit"],
 				each: [readPage],
+				saves: "found",
 			},
 			{
 				slug: "scholar",
@@ -241,6 +275,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				about: "Academic papers, with the full text where there is one.",
 				lead: ["filterBy", "sort", "limit"],
 				each: [readPage],
+				saves: "found",
 			},
 		],
 	},
@@ -344,6 +379,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 	},
 	{
 		title: "Monitors",
+		ours: true,
 		pages: [
 			{
 				slug: "monitors",
@@ -517,6 +553,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 	},
 	{
 		title: "Batches",
+		ours: true,
 		pages: [
 			{
 				slug: "batches",
@@ -611,6 +648,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 	},
 	{
 		title: "Webhooks",
+		ours: true,
 		pages: [
 			{
 				slug: "deliveries",
@@ -655,6 +693,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 	},
 	{
 		title: "Account",
+		ours: true,
 		pages: [
 			{
 				slug: "usage",
@@ -757,3 +796,14 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 ];
 
 export const PAGES: LabPage[] = GROUPS.flatMap(({ pages }) => pages);
+
+/** The page a request came from, or the one that is all of its endpoint. */
+export const pageFor = (
+	endpoint: string,
+	slug?: string,
+): LabPage | undefined => {
+	const pages = PAGES.filter((page) => page.endpoint === endpoint);
+	return (
+		pages.find((page) => page.slug === slug) ?? pages.find(({ form }) => !form)
+	);
+};
