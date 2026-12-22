@@ -5,12 +5,7 @@ import { InputArea } from "@cloudflare/kumo/components/input";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import {
-	NEEDS_PLAN,
-	useBlocked,
-	useCanWork,
-	useCheckBlocked,
-} from "../lib/access";
+import { NEEDS_PLAN, useBlocked, useCheckBlocked } from "../lib/access";
 import { attempt, toasts } from "../lib/act";
 import { useAddFile } from "../lib/files";
 import { pasteLinks } from "../lib/paste";
@@ -20,19 +15,18 @@ import { FileButton } from "./file-button";
 export function AddBox({
 	raw,
 	setRaw,
-	example = false,
+	first = false,
 	added,
 }: {
 	/** Held by the screen, so closing the box by accident loses nothing. */
 	raw: string;
 	setRaw: (raw: string) => void;
-	/** Offer something to try, for someone with nothing saved. */
-	example?: boolean;
+	/** For someone’s first draft: says nothing about what else fits in here. */
+	first?: boolean;
 	/** Called once it is saved, just before its page opens. */
 	added?: () => void;
 }) {
 	const [busy, setBusy] = useState(false);
-	const canWork = useCanWork();
 	const cantSave = useBlocked();
 	const cantCheck = useCheckBlocked();
 	const file = useAddFile();
@@ -40,10 +34,14 @@ export function AddBox({
 	const save = useMutation(api.sources.save);
 	const create = useMutation(api.scripts.create);
 	const input = parseInput(raw);
-	const blocked = input.kind === "link" ? cantSave : cantCheck;
+	const blocked =
+		input.kind !== "link"
+			? cantCheck
+			: cantSave === NEEDS_PLAN && cantCheck === null
+				? "That’s a link. Paste the words of your draft to check it free. Saving pages comes with a subscription"
+				: cantSave;
 
-	async function submit(text = raw) {
-		const input = parseInput(text);
+	async function submit() {
 		if (busy || (input.kind === "link" ? cantSave : cantCheck)) return;
 		if (input.kind === "link") {
 			setBusy(true);
@@ -64,7 +62,7 @@ export function AddBox({
 			setBusy(true);
 			const scriptId = await attempt(
 				"The draft wasn’t saved",
-				create({ body: text.trim() }),
+				create({ body: raw.trim() }),
 			);
 			setBusy(false);
 			if (!scriptId) return;
@@ -79,6 +77,7 @@ export function AddBox({
 	}
 
 	const invalid = input.kind === "invalid" ? input.reason : undefined;
+	const ready = input.kind === "link" || input.kind === "script";
 	return (
 		<form
 			className="flex flex-col gap-3"
@@ -90,11 +89,15 @@ export function AddBox({
 			{/* Its own error prop remounts the field, which moves the caret mid-word. */}
 			<InputArea
 				aria-label="A draft or a link"
-				placeholder="Paste a draft with its links, or one link to save"
+				placeholder={
+					first
+						? "Paste your draft, links and all"
+						: "Paste a draft with its links, or one link to save"
+				}
 				className="w-full"
 				autoFocus
 				autoResize
-				minRows={4}
+				minRows={first ? 7 : 4}
 				maxRows={14}
 				value={raw}
 				disabled={cantCheck === NEEDS_PLAN}
@@ -116,18 +119,7 @@ export function AddBox({
 				className="flex min-h-9 flex-wrap items-center gap-3"
 			>
 				{invalid && <p className="text-sm text-kumo-danger">{invalid}</p>}
-				{/* Not before paying: it would use up the free check. */}
-				{example && canWork && raw === "" && (
-					<Button
-						loading={busy}
-						disabled={cantCheck !== null}
-						title={cantCheck ?? undefined}
-						onClick={() => submit(EXAMPLE)}
-					>
-						Check an example
-					</Button>
-				)}
-				{raw === "" && (
+				{raw === "" && !first && (
 					<FileButton
 						loading={file.reading}
 						blocked={cantSave}
@@ -147,14 +139,16 @@ export function AddBox({
 				{blocked && raw !== "" ? (
 					<p className="text-sm text-kumo-subtle">{blocked}.</p>
 				) : (
-					(input.kind === "link" || input.kind === "script") && (
+					(ready || (first && input.kind === "empty")) && (
 						<>
 							<Button
 								type="submit"
 								variant="primary"
 								loading={busy}
-								disabled={blocked !== null}
-								title={blocked ?? undefined}
+								disabled={blocked !== null || !ready}
+								title={
+									blocked ?? (ready ? undefined : "Paste your draft first")
+								}
 							>
 								{input.kind === "link" ? "Save page" : "Check draft"}
 							</Button>
@@ -166,9 +160,6 @@ export function AddBox({
 		</form>
 	);
 }
-
-const EXAMPLE =
-	"YouTube Shorts grew from 70 billion daily views to over 200 billion in less than two years.";
 
 function describe(input: Input): string {
 	if (input.kind === "link") return input.host;

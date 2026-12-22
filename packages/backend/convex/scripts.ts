@@ -24,12 +24,16 @@ export const list = userQuery({
 			)
 			.order("desc")
 			.take(200);
-		return scripts.map(({ _id, title, body, updatedAt }) => ({
-			_id,
-			title,
-			updatedAt,
-			opening: body.trim().slice(0, 140),
-		}));
+		return scripts.map(
+			({ _id, title, body, updatedAt, check, finishedAt }) => ({
+				_id,
+				title,
+				updatedAt,
+				opening: body.trim().slice(0, 140),
+				checked: check !== undefined,
+				finished: finishedAt !== undefined,
+			}),
+		);
 	},
 });
 

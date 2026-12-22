@@ -1,11 +1,15 @@
 import {
+	originalLine,
+	sources,
+	suggestedLine,
+} from "@better-context/backend/lib/example";
+import {
 	type ReactNode,
 	useCallback,
 	useEffect,
 	useRef,
 	useState,
 } from "react";
-import { originalLine, sources, suggestedLine } from "#/content/example";
 
 const STEPS = [
 	{ title: "Paste.", tail: "A post, an article, a newsletter." },

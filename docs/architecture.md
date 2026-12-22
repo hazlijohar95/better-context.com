@@ -140,6 +140,25 @@ copy with the marketing site. Everything is Kumo's, at Kumo's sizes.
   No countdowns, no invented numbers, and the way out is worded as plainly as the way in.
 - **No dead ends.** An empty list, a failure or a finished check offers the next thing to do.
 
+## Someone's first minutes
+
+The first thing worth seeing is a wrong line put right, so everything leads there and nothing asks
+questions first.
+
+- **Sign-in** shows one finding beside the button. Google refuses to sign people in inside other apps, such
+  as Instagram, so there it says to open a browser (`lib/in-app-browser.ts`).
+- **`Welcome`** takes the place of an empty list of drafts, and an empty Library sends a new user there. It
+  asks for a draft. The only other thing on it is the example.
+- **The example** (`/example`) is a finished check in the real `Review` screen. It lives in the browser
+  (`lib/example.ts`), so it is free, needs no guard in the backend and can't use up the free check. Its
+  quotes come from `convex/lib/example.ts`, which the marketing site shows too.
+- **The tour** (`tour.tsx`) runs over the example and moves on when people do what a note says. Nothing is
+  dimmed or blocked. Whoever goes straight to their own draft gets a shorter one on its first result. Closing
+  it sets `users.toured`, and it never opens by itself again. "How it works" in the account menu brings it back.
+- **"Your first draft"** in the sidebar is worked out from what was done, not stored, and goes away with the
+  first finished draft.
+- **After paying** people go back to the draft they were on.
+
 ## Paying
 
 `accessOf` in `lib/functions.ts` is the only place that reads the subscription. `paidMutation` guards

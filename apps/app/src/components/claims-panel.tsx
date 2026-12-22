@@ -154,6 +154,7 @@ export function ClaimsPanel({
 					<div className="flex flex-wrap gap-2">
 						<Button
 							variant="primary"
+							data-tour="copy"
 							icon={PaperPlaneTiltIcon}
 							onClick={finish}
 						>

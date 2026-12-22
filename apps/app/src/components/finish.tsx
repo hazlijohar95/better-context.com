@@ -41,14 +41,15 @@ const FORMS = [
 export function Finish({
 	scriptId,
 	title,
-	caption,
+	caption = "",
 	text,
 	placed,
 	close,
 }: {
-	scriptId: Id<"scripts">;
+	/** Absent for the example, which isn’t kept anywhere. */
+	scriptId?: Id<"scripts">;
 	title: string;
-	caption: string;
+	caption?: string;
 	text: string;
 	placed: readonly PlacedClaim[];
 	close: () => void;
@@ -78,7 +79,7 @@ export function Finish({
 
 	// Keeping its sources is a favour, so a failure doesn't stop anyone.
 	const done = () => {
-		if (told.current) return;
+		if (told.current || !scriptId) return;
 		told.current = true;
 		finish({ scriptId }).catch(console.error);
 	};
@@ -116,7 +117,7 @@ export function Finish({
 						</Dialog.Title>
 						<Dialog.Description className="text-sm text-kumo-subtle">
 							Your words with their sources.{" "}
-							{canWork && "We re-read those pages every week."}
+							{canWork && scriptId && "We re-read those pages every week."}
 						</Dialog.Description>
 					</div>
 					<Dialog.Close
@@ -145,12 +146,14 @@ export function Finish({
 				<Tabs
 					size="sm"
 					className="self-start"
-					tabs={FORMS}
+					tabs={
+						scriptId ? FORMS : FORMS.filter(({ value }) => value !== "video")
+					}
 					value={form}
 					onValueChange={setForm}
 				/>
 				<p className="text-sm text-kumo-subtle">{HINTS[form]}</p>
-				{form === "video" ? (
+				{form === "video" && scriptId ? (
 					<VideoCaption
 						scriptId={scriptId}
 						caption={caption}

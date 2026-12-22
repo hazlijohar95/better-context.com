@@ -1,14 +1,11 @@
 import { api } from "@better-context/backend/api";
 import type { Id } from "@better-context/backend/dataModel";
-import { sourcesFile } from "@better-context/backend/lib/cite";
 import { MAX_SCRIPT } from "@better-context/backend/lib/input";
-import type { Span } from "@better-context/backend/lib/locate";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { Loader } from "@cloudflare/kumo/components/loader";
-import { Tabs } from "@cloudflare/kumo/components/tabs";
 import {
 	ClockCounterClockwiseIcon,
 	CopyIcon,
@@ -21,31 +18,25 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
-import { claimButton, type Decide, LOOKS } from "../components/claim-row";
-import { ClaimsPanel, HEADLINE } from "../components/claims-panel";
+import { claimButton } from "../components/claim-row";
 import { Finish } from "../components/finish";
 import { PageTitle } from "../components/page-title";
-import { LoadingText, Split, TopBar } from "../components/screen";
-import { ScriptEditor } from "../components/script-editor";
+import { Review } from "../components/review";
+import { LoadingText, TopBar } from "../components/screen";
+import {
+	Lines,
+	Tour,
+	type TourStep,
+	takeItWithYou,
+	useToured,
+} from "../components/tour";
 import { useCheckBlocked } from "../lib/access";
-import {
-	attempt,
-	copy,
-	download,
-	fileName,
-	offerUndo,
-	toasts,
-} from "../lib/act";
-import {
-	citesOf,
-	needsYou,
-	type PlacedClaim,
-	placeClaims,
-} from "../lib/claims";
+import { attempt, copy } from "../lib/act";
+import { needsYou, type PlacedClaim, placeClaims } from "../lib/claims";
 import { useLasting, useOffline } from "../lib/connection";
+import { downloadSources, useDecisions, usedSources } from "../lib/decisions";
 import { useKeepLine, useRenameScript } from "../lib/optimistic";
 import { type SaveState, useScriptText } from "../lib/script-text";
-import { cutRange } from "../lib/words";
 
 export const Route = createFileRoute("/scripts/$scriptId")({
 	validateSearch: z.object({
@@ -95,7 +86,6 @@ function Editor({ script }: { script: Script }) {
 	const [starting, setStarting] = useState(false);
 	const [history, setHistory] = useState(false);
 	const [finishing, setFinishing] = useState(false);
-	/** Which side a narrow screen shows; a wide one has both. */
 	const [side, setSide] = useState<"work" | "panel">("work");
 	const field = useRef<HTMLTextAreaElement>(null);
 	const placed = useMemo(() => placeClaims(text, claims ?? []), [text, claims]);
@@ -112,12 +102,22 @@ function Editor({ script }: { script: Script }) {
 		!script.check.skipped &&
 		!script.check.left;
 
+	// Someone who went straight to their own draft gets the tour on its first
+	// result. Only then: nobody who knows their way around should meet it.
+	const { known, toured, end: endTour } = useToured();
+	const only = useQuery(api.scripts.list)?.length === 1;
+	/** The line the tour starts on, once it has started. */
+	const [touring, setTouring] = useState<{ first: string | null } | null>(null);
+
 	// When a check ends, open the first line that needs a decision.
 	const wasWorking = useRef(false);
 	useEffect(() => {
-		if (wasWorking.current && !working && current === null) {
+		if (wasWorking.current && !working) {
 			const problem = placed.find(needsYou);
-			if (problem) setCurrent(problem.claim._id);
+			if (problem && current === null) setCurrent(problem.claim._id);
+			if (only && known && !toured && placed.length > 0) {
+				setTouring({ first: problem?.claim._id ?? null });
+			}
 		}
 		wasWorking.current = working;
 	});
@@ -144,92 +144,27 @@ function Editor({ script }: { script: Script }) {
 		if (!script.check) void check();
 	});
 
-	/** Edits like typing would, so ⌘Z takes it back. */
-	const replaceSpan = ({ start, end }: Span, words: string) => {
-		const input = field.current;
-		if (!input) return;
-		input.focus({ preventScroll: true });
-		input.setSelectionRange(start, end);
-		// On a narrow screen the draft may be out of view, and can't be typed in.
-		const typed =
-			document.activeElement === input &&
-			document.execCommand(
-				words === "" ? "delete" : "insertText",
-				false,
-				words,
-			);
-		if (!typed) {
-			input.setRangeText(words, start, end, "end");
-			setText(input.value);
-		}
+	const stopTour = () => {
+		setTouring(null);
+		endTour();
+	};
+	const finish = () => {
+		if (touring) stopTour();
+		setFinishing(true);
 	};
 
-	/** On to the next line that needs a decision, or back to the top. */
-	const goOn = (from: PlacedClaim) => {
-		const after = placed.slice(placed.indexOf(from) + 1).find(needsYou);
-		const next = after ?? placed.find((one) => one !== from && needsYou(one));
-		setCurrent(next?.claim._id ?? null);
-		// The button that was pressed goes away with its line.
-		requestAnimationFrame(() => {
-			const target = next ? claimButton(next.claim._id) : HEADLINE;
-			document.getElementById(target)?.focus({ preventScroll: true });
-		});
-	};
-
-	/** Changes a line from the panel, and offers to take it back. */
-	const change = (
-		one: PlacedClaim,
-		range: Span,
-		words: string,
-		said: string,
-	) => {
-		if (editing.conflict) {
-			toasts.add({ title: "Choose which text to keep first" });
-			return;
-		}
-		const was = text.slice(range.start, range.end);
-		editing.replaceBecause("fix");
-		replaceSpan(range, words);
-		const changed = field.current?.value;
-		if (needsYou(one)) goOn(one);
-		offerUndo(said, () => {
-			if (changed === undefined || field.current?.value !== changed) {
-				toasts.add({
-					title: field.current
-						? "The draft has changed since"
-						: "That draft isn’t open any more",
-					description: "What it said before is in Earlier versions.",
-				});
-				return;
-			}
-			replaceSpan({ start: range.start, end: range.start + words.length }, was);
-			setCurrent(one.claim._id);
-		});
-	};
-
-	const decide: Decide = {
-		reword: (one, words) => {
-			if (!one.span) return;
-			change(
-				one,
-				one.span,
-				words,
-				words === one.claim.text ? "Your line is back" : "Line changed",
-			);
-		},
-		cut: (one) => {
-			if (one.span) change(one, cutRange(text, one.span), "", "Line cut");
-		},
-		keep: (one, kept) => {
-			void attempt(
-				"That wasn’t saved",
-				keepLine({ claimId: one.claim._id, kept }),
-			);
-			if (kept) goOn(one);
-		},
-	};
-
-	const open = placed.filter(needsYou).length;
+	const { decide, replaceSpan } = useDecisions({
+		field,
+		text,
+		setText,
+		placed,
+		setCurrent,
+		locked: editing.conflict !== null,
+		beforeChange: () => editing.replaceBecause("fix"),
+		earlier: "What it said before is in Earlier versions.",
+		keep: (claimId, kept) =>
+			void attempt("That wasn’t saved", keepLine({ claimId, kept })),
+	});
 
 	const reason = blocked
 		? `${blocked}.`
@@ -269,7 +204,8 @@ function Editor({ script }: { script: Script }) {
 						</Button>
 						<Button
 							size="sm"
-							className="max-@3xl:hidden"
+							data-tour="finish"
+							className="@max-3xl:hidden"
 							icon={PaperPlaneTiltIcon}
 							disabled={text.trim() === "" || editing.conflict !== null}
 							title={
@@ -277,7 +213,7 @@ function Editor({ script }: { script: Script }) {
 									? "Write or paste something first"
 									: undefined
 							}
-							onClick={() => setFinishing(true)}
+							onClick={finish}
 						>
 							Finish
 						</Button>
@@ -285,7 +221,7 @@ function Editor({ script }: { script: Script }) {
 							title={script.title}
 							text={text}
 							placed={placed}
-							openFinish={() => setFinishing(true)}
+							openFinish={finish}
 							openHistory={() => setHistory(true)}
 						/>
 					</>
@@ -329,61 +265,34 @@ function Editor({ script }: { script: Script }) {
 					/>
 				</div>
 			)}
-			<div className="border-b border-kumo-hairline px-4 py-2 @4xl:hidden">
-				<Tabs
-					size="sm"
-					className="w-full"
-					tabs={[
-						{ value: "work", label: "Draft" },
-						{
-							value: "panel",
-							label: open > 0 ? `Claims, ${open} to do` : "Claims",
-						},
-					]}
-					value={side}
-					onValueChange={(next) => setSide(next === "panel" ? next : "work")}
-				/>
-			</div>
-			<Split
-				shown={side}
-				panel={
-					<ClaimsPanel
-						check={script.check}
-						placed={placed}
-						loading={claims === undefined}
-						note={unchanged && !blocked ? null : reason}
-						again={reason === null && !editing.conflict ? check : null}
-						current={current}
-						setCurrent={setCurrent}
-						decide={decide}
-						finish={() => setFinishing(true)}
-						download={() => downloadSources(script.title, placed)}
-					/>
+			<Review
+				check={script.check}
+				text={text}
+				setText={setText}
+				placed={placed}
+				loading={claims === undefined}
+				note={unchanged && !blocked ? null : reason}
+				again={reason === null && !editing.conflict ? check : null}
+				current={current}
+				setCurrent={setCurrent}
+				decide={decide}
+				field={field}
+				readOnly={editing.conflict !== null}
+				side={side}
+				setSide={setSide}
+				finish={finish}
+				download={() => downloadSources(script.title, placed)}
+				tour={
+					touring && (
+						<Tour
+							steps={stepsFor(touring.first, placed)}
+							show={setSide}
+							finish={{ label: "Got it" }}
+							end={stopTour}
+						/>
+					)
 				}
-			>
-				<ScriptEditor
-					text={text}
-					onChange={setText}
-					claims={placed}
-					current={current}
-					onPick={setCurrent}
-					field={field}
-					readOnly={editing.conflict !== null}
-				/>
-			</Split>
-			{side === "work" && picked && (
-				<div className="flex items-center gap-3 border-t border-kumo-hairline px-4 py-2 @4xl:hidden">
-					<span className="text-xl leading-none">
-						{LOOKS[picked.standing].icon}
-					</span>
-					<span className="flex-1 font-medium">
-						{LOOKS[picked.standing].label || "Checking this line"}
-					</span>
-					<Button size="sm" onClick={() => setSide("panel")}>
-						See why
-					</Button>
-				</div>
-			)}
+			/>
 			{finishing && (
 				<Finish
 					scriptId={scriptId}
@@ -408,6 +317,37 @@ function Editor({ script }: { script: Script }) {
 			)}
 		</>
 	);
+}
+
+/** The tour on someone's own first result, which can turn out to be all fine. */
+function stepsFor(
+	first: string | null,
+	placed: readonly PlacedClaim[],
+): TourStep[] {
+	return [
+		{
+			at: first ? `[data-claim="${first}"]` : "[data-claim]",
+			side: "bottom",
+			shows: "work",
+			title: "Every claim gets a line under it",
+			body: <Lines />,
+		},
+		...(first
+			? [
+					{
+						at: `#${claimButton(first)}`,
+						side: "left" as const,
+						shows: "panel" as const,
+						title: "Start with this one",
+						body: "What’s wrong with it, what the page says, and what you can do. Settle it and the next one opens.",
+						done: !placed.some(
+							(one) => one.claim._id === first && needsYou(one),
+						),
+					},
+				]
+			: []),
+		takeItWithYou(placed),
+	];
 }
 
 function Title({ script }: { script: Script }) {
@@ -514,25 +454,6 @@ function ScriptMenu({
 		</DropdownMenu>
 	);
 }
-
-function downloadSources(title: string, placed: readonly PlacedClaim[]) {
-	download(
-		fileName(`${title} sources`, "md"),
-		new Blob([sourcesFile(title, usedSources(placed))], {
-			type: "text/markdown",
-		}),
-	);
-}
-
-/** What the lines still in the draft rest on, each quote once. */
-const usedSources = (placed: readonly PlacedClaim[]) => [
-	...new Map(
-		placed
-			.filter(({ span }) => span !== null)
-			.flatMap(citesOf)
-			.map((cite) => [`${cite.publisher} ${cite.text}`, cite]),
-	).values(),
-];
 
 const REASONS = {
 	check: "Checked",

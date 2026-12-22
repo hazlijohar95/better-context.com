@@ -23,6 +23,7 @@ import type * as lib_cite from "../lib/cite.js";
 import type * as lib_commission from "../lib/commission.js";
 import type * as lib_draft from "../lib/draft.js";
 import type * as lib_email from "../lib/email.js";
+import type * as lib_example from "../lib/example.js";
 import type * as lib_finish from "../lib/finish.js";
 import type * as lib_fixes from "../lib/fixes.js";
 import type * as lib_free from "../lib/free.js";
@@ -73,6 +74,7 @@ declare const fullApi: ApiFromModules<{
   "lib/commission": typeof lib_commission;
   "lib/draft": typeof lib_draft;
   "lib/email": typeof lib_email;
+  "lib/example": typeof lib_example;
   "lib/finish": typeof lib_finish;
   "lib/fixes": typeof lib_fixes;
   "lib/free": typeof lib_free;

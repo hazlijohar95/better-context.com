@@ -8,7 +8,12 @@ import { Loader } from "@cloudflare/kumo/components/loader";
 import { Table } from "@cloudflare/kumo/components/table";
 import { Tabs } from "@cloudflare/kumo/components/tabs";
 import { MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Link,
+	Navigate,
+	useNavigate,
+} from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useDeferredValue, useEffect, useState } from "react";
@@ -18,7 +23,7 @@ import { DataTable, LoadingRows, OpenRow } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
 import { QuoteTable } from "../components/quote";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
-import { NEEDS_PLAN, useCanWork } from "../lib/access";
+import { NEEDS_PLAN, useAccess, useCanWork } from "../lib/access";
 import { FAILURES } from "../lib/failures";
 import { richText } from "../lib/paste";
 
@@ -49,6 +54,9 @@ function Library() {
 		{ initialNumItems: 50 },
 	);
 	const empty = sources.status === "Exhausted" && sources.results.length === 0;
+	const scripts = useQuery(api.scripts.list);
+	const { free } = useAccess();
+	const canWork = useCanWork();
 
 	const more =
 		sources.status === "CanLoadMore" || sources.status === "LoadingMore";
@@ -75,6 +83,20 @@ function Library() {
 		return () => document.removeEventListener("paste", paste);
 	}, [empty]);
 
+	const loading =
+		scripts === undefined || sources.status === "LoadingFirstPage";
+	if (!loading && empty && scripts.length === 0) {
+		return <Navigate to="/scripts" replace />;
+	}
+	// Someone new shouldn't see a Library come and go before their first screen.
+	if (loading && free?.scriptId === null) {
+		return (
+			<Page>
+				<LoadingRows label="Loading" />
+			</Page>
+		);
+	}
+
 	return (
 		<>
 			<PageTitle>Library</PageTitle>
@@ -98,11 +120,25 @@ function Library() {
 						<div className="flex flex-col gap-1">
 							<h2 className="text-lg font-semibold">Nothing saved yet</h2>
 							<p className="text-kumo-subtle">
-								Paste a draft to check its facts, quotes and links. Or save a
-								page or PDF that your drafts can be checked against.
+								Your Library holds pages and PDFs you trust, word for word. Your
+								drafts are checked against them first, and the pages you quote
+								are read again every week.
 							</p>
 						</div>
-						<AddBox example raw={draft} setRaw={setDraft} />
+						{canWork ? (
+							<AddBox raw={draft} setRaw={setDraft} />
+						) : (
+							<p>
+								Saving pages comes with a{" "}
+								<Link to="/settings" className="text-kumo-link underline">
+									subscription
+								</Link>
+								.{" "}
+								<Link to="/scripts" className="text-kumo-link underline">
+									Go to your drafts
+								</Link>
+							</p>
+						)}
 					</div>
 				</Page>
 			) : (

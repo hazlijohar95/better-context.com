@@ -1,5 +1,10 @@
 import { useConvexConnectionState } from "convex/react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+	useEffect,
+	useEffectEvent,
+	useState,
+	useSyncExternalStore,
+} from "react";
 
 /** True once `now` has stayed true for a while, so a blip shows nothing. */
 export function useLasting(now: boolean, ms: number): boolean {
@@ -43,4 +48,18 @@ export function useOffline(): boolean {
 export function useNeverConnected(): boolean {
 	const { hasEverConnected } = useConvexConnectionState();
 	return useLasting(!hasEverConnected, 8_000);
+}
+
+/**
+ * Runs when someone leaves for another site and presses Back. The browser can
+ * bring the page back as they left it, with a button that still says it's busy.
+ */
+export function useCameBack(run: () => void) {
+	const back = useEffectEvent((event: PageTransitionEvent) => {
+		if (event.persisted) run();
+	});
+	useEffect(() => {
+		window.addEventListener("pageshow", back);
+		return () => window.removeEventListener("pageshow", back);
+	}, []);
 }

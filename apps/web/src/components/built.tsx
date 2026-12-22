@@ -1,5 +1,9 @@
+import {
+	originalLine,
+	sources,
+	suggestedLine,
+} from "@better-context/backend/lib/example";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { originalLine, sources, suggestedLine } from "#/content/example";
 import { Reveal } from "./reveal";
 
 export function Built() {

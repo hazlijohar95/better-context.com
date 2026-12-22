@@ -103,6 +103,8 @@ export default defineSchema({
 		owner: v.optional(v.boolean()),
 		/** Doesn't want email about their quotes. */
 		noEmail: v.optional(v.boolean()),
+		/** Has seen the tour, or closed it. It never opens by itself again. */
+		toured: v.optional(v.literal(true)),
 	}).index("by_owner", ["owner"]),
 
 	/** A page someone saved, or one a check found. */
