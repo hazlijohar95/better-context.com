@@ -1,55 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Reveal } from "./reveal";
 
-// Testimonials as streaming key art, after the apple.com Apple TV strip.
-// The joke: every "show" stars the founder, the only user so far. Posters
-// are public/images/team/poster-<id>.webp (2.08:1) and poster-<id>-tall.webp
-// (4:5, phones), generated with Codex image generation from the founder's
-// own photos (prompts and masters in assets-src/codex/cast/). The title is
-// lettered into the art, so it is repeated here for screen readers. The tint
-// shows while a poster loads. Swap in real users, with permission, as they come.
+// Testimonials, Apple TV+ style. The joke: every one is from the founder,
+// the only user so far. Each card has public/images/team/<id>.webp (about
+// 2.08:1, subject right) and <id>-tall.webp (4:5, for phones); the tint shows
+// while a photo loads. Swap in real users, with their permission, as they come.
 const CAST = [
 	{
 		id: "founder",
-		title: "Five Stars",
-		genre: "Comedy",
-		tagline: "Would build again. Totally unbiased.",
+		quote: "“Five stars. Would build again.”",
 		role: "Founder",
+		note: "Totally unbiased.",
 		tint: "linear-gradient(135deg,#0b1f3a 0%,#1f4e8c 100%)",
+		align: "start",
 	},
 	{
 		id: "only-user",
-		title: "Only User",
-		genre: "Documentary",
-		tagline: "Uses it every single day. Also the founder.",
+		quote: "“I use it every single day.”",
 		role: "Our only user",
-		tint: "linear-gradient(135deg,#1d1d1f 0%,#6e6e73 100%)",
-	},
-	{
-		id: "fact-checker",
-		title: "Not One Claim",
-		genre: "Thriller",
-		tagline: "Nothing gets past Fact‑Checking. Also the founder.",
-		role: "Head of Fact‑Checking",
-		tint: "linear-gradient(135deg,#1a0d00 0%,#b25000 100%)",
-		// The title fills the left of this poster, so the caption goes right.
+		note: "Also the founder.",
+		tint: "linear-gradient(135deg,#1b1240 0%,#4b3bb5 100%)",
+		// Subject sits on the left of this photo, so the words go right.
 		align: "end",
 	},
 	{
+		id: "fact-checker",
+		quote: "“Not one claim got past it.”",
+		role: "Head of Fact‑Checking",
+		note: "Also the founder.",
+		tint: "linear-gradient(135deg,#3a1d00 0%,#b25000 100%)",
+		align: "start",
+	},
+	{
 		id: "support",
-		title: "On Call",
-		genre: "Drama",
-		tagline: "Support replies in seconds. Also the founder.",
+		quote: "“Support replied in seconds.”",
 		role: "Customer Support",
-		tint: "linear-gradient(135deg,#041b26 0%,#0e6b80 100%)",
+		note: "Also the founder.",
+		tint: "linear-gradient(135deg,#0d2b22 0%,#2f7a5b 100%)",
+		align: "start",
 	},
 	{
 		id: "marketing",
-		title: "The Pitch",
-		genre: "Musical",
-		tagline: "The best product ever pitched. Also the founder.",
+		quote: "“The best product I’ve ever pitched.”",
 		role: "Chief Marketing Officer",
-		tint: "linear-gradient(135deg,#2b0408 0%,#a3263a 100%)",
+		note: "Also the founder.",
+		tint: "linear-gradient(135deg,#3b0a12 0%,#a3263a 100%)",
+		align: "start",
 	},
 ] as const;
 
@@ -154,40 +150,46 @@ export function Cast() {
 					<li
 						key={member.id}
 						aria-roledescription="slide"
-						aria-label={`${index + 1} of ${CAST.length}: ${member.title}`}
+						aria-label={`${index + 1} of ${CAST.length}: ${member.role}`}
 						style={{ backgroundImage: member.tint }}
 						className="cast-card relative shrink-0 snap-center overflow-hidden"
 					>
-						<Poster id={member.id} />
-						<div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(0,0,0,0.55)_0%,rgba(0,0,0,0.2)_22%,transparent_40%)]" />
-						<h3 className="sr-only">
-							{member.title}, starring the founder as {member.role}
-						</h3>
+						<TeamPhoto id={member.id} />
+						<div
+							className={`absolute inset-0 bg-[linear-gradient(0deg,rgba(0,0,0,0.62)_0%,rgba(0,0,0,0.28)_35%,transparent_62%),linear-gradient(var(--side),rgba(0,0,0,0.3)_0%,transparent_55%)] ${
+								member.align === "end"
+									? "[--side:90deg] md:[--side:270deg]"
+									: "[--side:90deg]"
+							}`}
+						/>
 						<VerifiedBadge />
 						<div
-							className={`absolute inset-x-5 bottom-5 flex flex-wrap items-center gap-x-5 gap-y-3 md:inset-x-10 md:bottom-9 ${
-								"align" in member ? "md:flex-row-reverse md:text-right" : ""
+							className={`absolute inset-x-6 bottom-6 md:inset-x-10 md:bottom-9 ${
+								member.align === "end"
+									? "md:flex md:flex-col md:items-end md:text-right"
+									: ""
 							}`}
 						>
-							<a
-								href="#demo"
-								tabIndex={index === active ? 0 : -1}
-								className="rounded-full bg-white px-5 py-2.5 text-[0.9375rem] text-ink transition-colors hover:bg-white/85 md:px-7 md:py-3.5 md:text-[1.1875rem]"
-							>
-								See it work
-							</a>
-							<p
-								className={`text-[0.9375rem] tracking-[-0.01em] text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.35)] md:text-[1.1875rem] ${
-									"align" in member ? "md:max-w-[22rem]" : ""
+							<p className="max-w-[15ch] text-[clamp(1.875rem,4.2vw,3.5rem)] md:max-w-[52%] leading-[1] font-bold tracking-[-0.035em] text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.3)]">
+								{member.quote}
+							</p>
+							<div
+								className={`mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 md:mt-6 ${
+									member.align === "end" ? "md:flex-row-reverse" : ""
 								}`}
 							>
-								<span className="font-semibold">{member.genre}</span>
-								{/* Phones: the button and genre only, so they clear the title art. */}
-								<span className="text-white/90 max-sm:sr-only">
-									{" "}
-									· {member.tagline}
-								</span>
-							</p>
+								<a
+									href="#demo"
+									tabIndex={index === active ? 0 : -1}
+									className="rounded-full bg-white px-5 py-2.5 text-[0.9375rem] text-ink transition-colors hover:bg-white/85 md:px-6 md:py-3 md:text-[1.0625rem]"
+								>
+									See it work
+								</a>
+								<p className="text-[0.9375rem] tracking-[-0.01em] text-white md:text-[1.1875rem]">
+									<span className="font-semibold">{member.role}</span>
+									<span className="text-white/85"> · {member.note}</span>
+								</p>
+							</div>
 						</div>
 						{/* Neighbours sit behind a white wash, like Apple's. */}
 						<div
@@ -207,7 +209,7 @@ export function Cast() {
 							<button
 								type="button"
 								onClick={() => goTo(index)}
-								aria-label={`Show ${member.title}`}
+								aria-label={`Show ${member.role}`}
 								aria-current={index === active ? "true" : undefined}
 								className="group grid h-2 place-items-center px-1"
 							>
@@ -251,21 +253,21 @@ export function Cast() {
 	);
 }
 
-/** A show's key art: wide on desktop, portrait on phones. */
-function Poster({ id }: { id: string }) {
+/** The founder's photo for a role: wide on desktop, portrait on phones. */
+function TeamPhoto({ id }: { id: string }) {
 	const [missing, setMissing] = useState(false);
 	if (missing) return null;
 	return (
 		<picture>
 			<source
 				media="(max-width: 639px)"
-				srcSet={`/images/team/poster-${id}-tall.webp`}
+				srcSet={`/images/team/${id}-tall.webp`}
 			/>
 			<img
-				src={`/images/team/poster-${id}.webp`}
+				src={`/images/team/${id}.webp`}
 				alt=""
-				width={1536}
-				height={738}
+				width={2400}
+				height={1154}
 				loading="lazy"
 				decoding="async"
 				onError={() => setMissing(true)}
