@@ -6,34 +6,38 @@ import type { z } from "zod";
 import { env } from "../_generated/server";
 
 /** The models we can ask, and who runs each one. */
-const PROVIDERS = {
-	"claude-opus-5-6": "anthropic",
-	"gpt-6.2-sol": "openai",
-	"deepseek-v4-pro": "deepseek",
+export const PROVIDERS = {
+	"claude-opus-5-5": "anthropic",
+	"claude-sonnet-5-5": "anthropic",
+	"gpt-6.3-astra": "openai",
+	"deepseek-flash": "deepseek",
 } as const;
 
 export type Model = keyof typeof PROVIDERS;
 
 /** The privacy page names who receives scripts. Change them together. */
-const DEFAULT_MODEL: Model = "claude-opus-5-6";
+export const DEFAULT_MODEL: Model = "claude-sonnet-5-5";
 
 const MAX_TOKENS = 16_000;
+
+/** DeepSeek has no medium and treats it as high. */
+export type Effort = "low" | "medium";
 
 type Question<Schema extends z.ZodType> = {
 	schema: Schema;
 	system: string;
 	user: string;
-	/** DeepSeek has no medium and treats it as high. */
-	effort: "low" | "medium";
+	effort: Effort;
 };
+
+/** What an answer took, in tokens. `model` is the one that really answered. */
+export type Usage = { model: string; input: number; output: number };
 
 type Answer<Schema extends z.ZodType> = {
 	parsed: z.infer<Schema> | null;
 	/** Why it stopped, for the error when nothing was parsed. */
 	stop: string | null;
-	model: string;
-	input: number;
-	output: number;
+	usage: Usage;
 };
 
 /**
@@ -43,15 +47,18 @@ type Answer<Schema extends z.ZodType> = {
 export async function ask<Schema extends z.ZodType>({
 	model = DEFAULT_MODEL,
 	...question
-}: Question<Schema> & { model?: Model }): Promise<z.infer<Schema>> {
+}: Question<Schema> & { model?: Model | undefined }): Promise<{
+	answer: z.infer<Schema>;
+	usage: Usage;
+}> {
 	const provider = PROVIDERS[model];
-	const { parsed, stop, ...usage } =
+	const { parsed, stop, usage } =
 		provider === "anthropic"
 			? await askAnthropic(model, question)
 			: await askOpenAI(clientFor(provider), model, question);
 	console.log("model usage", usage);
 	if (parsed === null) throw new Error(`No usable answer: ${stop}`);
-	return parsed;
+	return { answer: parsed, usage };
 }
 
 async function askAnthropic<Schema extends z.ZodType>(
@@ -78,9 +85,11 @@ async function askAnthropic<Schema extends z.ZodType>(
 	return {
 		parsed: response.stop_reason === "end_turn" ? response.parsed_output : null,
 		stop: response.stop_reason,
-		model: response.model,
-		input: response.usage.input_tokens,
-		output: response.usage.output_tokens,
+		usage: {
+			model: response.model,
+			input: response.usage.input_tokens,
+			output: response.usage.output_tokens,
+		},
 	};
 }
 
@@ -124,8 +133,10 @@ async function askOpenAI<Schema extends z.ZodType>(
 			status === "completed"
 				? "refused or empty"
 				: (incomplete_details?.reason ?? status ?? null),
-		model: response.model,
-		input: response.usage?.input_tokens ?? 0,
-		output: response.usage?.output_tokens ?? 0,
+		usage: {
+			model: response.model,
+			input: response.usage?.input_tokens ?? 0,
+			output: response.usage?.output_tokens ?? 0,
+		},
 	};
 }

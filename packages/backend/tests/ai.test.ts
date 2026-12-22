@@ -38,7 +38,7 @@ const question = (model?: Model) =>
 const claude = (text: string, stop_reason = "end_turn") => ({
 	type: "message",
 	role: "assistant",
-	model: "claude-opus-5-6",
+	model: "claude-sonnet-5-5",
 	stop_reason,
 	content: [{ type: "text", text }],
 	usage: { input_tokens: 1, output_tokens: 1 },
@@ -61,22 +61,25 @@ const text = (value: string) => ({
 
 test("asks Claude unless told otherwise", async () => {
 	reply = claude('{"verdict":"supported"}');
-	expect(await question()).toEqual({ verdict: "supported" });
+	expect((await question()).answer).toEqual({ verdict: "supported" });
 	expect(requests).toMatchObject([
 		{
 			url: expect.stringContaining("https://api.anthropic.com/"),
 			key: expect.stringContaining("test"),
-			body: { model: "claude-opus-5-6", output_config: { effort: "low" } },
+			body: { model: "claude-sonnet-5-5", output_config: { effort: "low" } },
 		},
 	]);
 });
 
 test.each([
-	["gpt-6.2-sol", "https://api.openai.com/v1/responses", "openai-key"],
-	["deepseek-v4-pro", "https://api.deepseek.com/responses", "deepseek-key"],
+	["gpt-6.3-astra", "https://api.openai.com/v1/responses", "openai-key"],
+	["deepseek-flash", "https://api.deepseek.com/responses", "deepseek-key"],
 ] as const)("sends %s to its own provider", async (model, url, key) => {
 	reply = response(text('{"verdict":"no_source"}'));
-	expect(await question(model)).toEqual({ verdict: "no_source" });
+	expect(await question(model)).toEqual({
+		answer: { verdict: "no_source" },
+		usage: { model: "served-model", input: 1, output: 1 },
+	});
 	expect(requests).toMatchObject([
 		{
 			url,
@@ -103,17 +106,17 @@ test("throws when an answer is cut off, refused or the wrong shape", async () =>
 		status: "incomplete",
 		incomplete_details: { reason: "max_output_tokens" },
 	});
-	await expect(question("gpt-6.2-sol")).rejects.toThrow("max_output_tokens");
+	await expect(question("gpt-6.3-astra")).rejects.toThrow("max_output_tokens");
 
 	reply = response({ type: "refusal", refusal: "No." });
-	await expect(question("gpt-6.2-sol")).rejects.toThrow("refused or empty");
+	await expect(question("gpt-6.3-astra")).rejects.toThrow("refused or empty");
 
 	reply = response(text('{"verdict":"maybe"}'));
-	await expect(question("deepseek-v4-pro")).rejects.toThrow();
+	await expect(question("deepseek-flash")).rejects.toThrow();
 });
 
 test("says which key is missing, and sends nothing", async () => {
 	vi.stubEnv("DEEPSEEK_API_KEY", "");
-	await expect(question("deepseek-v4-pro")).rejects.toThrow("DEEPSEEK_API_KEY");
+	await expect(question("deepseek-flash")).rejects.toThrow("DEEPSEEK_API_KEY");
 	expect(requests).toEqual([]);
 });
