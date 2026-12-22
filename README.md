@@ -145,6 +145,22 @@ sends money by itself**: pay each one from PayPal, then mark it paid. Two things
 in the Convex logs: `Referral balance mismatch` (don't pay until it is explained) and `Referral commission
 skipped` (a payment that wasn't in US dollars).
 
+### Labs
+
+`/labs` has the Context.dev API as forms with their results. It runs on `CONTEXT_DEV_API_KEY` and spends
+its credits.
+
+- **Subscribers** get the tools in `lib/labs/most.ts`, up to `LAB_CREDITS` (`lib/plan.ts`) every 30 days.
+- **The owner** (see `users:setOwner` above) gets every endpoint, without a limit. Logs, monitors and
+  batches belong to our whole Context.dev account, so customers never see them.
+
+When Context.dev changes its API, read its OpenAPI file again:
+
+```sh
+pnpm --filter @better-context/backend labs:sync
+pnpm --filter @better-context/backend test   # names endpoints that have no page yet
+```
+
 ### Extension
 
 Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick `apps/extension`. It

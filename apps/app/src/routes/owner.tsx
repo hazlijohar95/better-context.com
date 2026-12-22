@@ -11,8 +11,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { DataTable, LoadingRows, ROW } from "../components/data-table";
-import { NotHere } from "../components/not-here";
+import { DataTable, ROW } from "../components/data-table";
+import { OwnerOnly, Waiting } from "../components/owner-only";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { Figures, Section } from "../components/section";
@@ -20,19 +20,11 @@ import { attempt, download, offerUndo, toasts } from "../lib/act";
 
 export const Route = createFileRoute("/owner")({ component: Owner });
 
-/** For whoever runs Better Context. The server checks again on every call. */
 function Owner() {
-	const user = useQuery(api.users.current);
-	if (user === undefined) return <Waiting />;
-	return user?.owner ? <Overview /> : <NotHere />;
-}
-
-function Waiting() {
 	return (
-		<>
-			<TopBar>{null}</TopBar>
-			<LoadingRows label="Loading" />
-		</>
+		<OwnerOnly>
+			<Overview />
+		</OwnerOnly>
 	);
 }
 

@@ -10,8 +10,9 @@
 	"scripts": {
 		"dev": "convex dev",
 		"deploy": "convex deploy",
-		"typecheck": "tsc --noEmit -p convex && tsc --noEmit -p tests && tsc --noEmit -p evals",
+		"typecheck": "tsc --noEmit -p convex && tsc --noEmit -p tests && tsc --noEmit -p evals && tsc --noEmit -p scripts",
 		"test": "vitest run",
+		"labs:sync": "node scripts/labs-spec.ts",
 		"eval": "tsx evals/run.ts",
 		"eval:drafts": "tsx evals/drafts.ts",
 		"prove": "dafny verify --unicode-char:false --allow-warnings proofs/locate.dfy && dafny verify --unicode-char:false --allow-warnings proofs/check.dfy"
