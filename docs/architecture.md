@@ -1,7 +1,10 @@
 # Architecture
 
-Better Context keeps what someone read with its exact words, source and date, and checks a script
-against sources before it is published. It costs $18 a month and has no free plan.
+Better Context checks a draft before it is published: its facts, its quotations, and whether its links
+say what it says. It keeps what someone read with its exact words, source and date, and checks against
+that first. It costs $18 a month and has no free plan, only one free check.
+
+The code calls a draft a `script`, its first name. People only ever read "draft".
 
 ## The one rule
 
@@ -14,7 +17,7 @@ invisible characters. The same function:
 
 - saves words sent by the extension
 - accepts or throws away the evidence the model proposes
-- ties a verdict to a line of the script
+- ties a verdict to a line of the draft
 - tells whether a live page still says what was quoted
 
 ## Data
@@ -25,45 +28,78 @@ source ──< snapshot (the page's text at one moment, never edited)
                  └──< evidence >── claim >── script ──< version
 ```
 
+A source is a page we read (`web`), text someone pasted for a page we can't open (`pasted`), or a
+document of theirs (`file`). The browser takes the text out of a file, so the file is never uploaded.
+
 A page a check found is a source like any other. It joins the Library when the user keeps a quote from
 it, which sets `savedAt`.
 
-## Checking a script
+## Checking a draft
 
-1. **Spot** (one model call). The model lists the claims as exact sentences, each with a few searches.
-   A sentence that isn't in the script is dropped.
-2. **Judge** (one job per claim, in parallel): search, read up to five pages, compare. The model
-   proposes a verdict and quotes.
-3. **Settle** (no model). Each quote must `locate` in its page. A verdict without a quote that backs it
+1. **Read the draft** (`lib/draft.ts`, no model). Links, footnotes and source lists are taken out of the
+   words, and each link stays tied to the sentence it stands behind.
+2. **Spot** (one model call per 6,000 characters). The model lists the claims as exact sentences, each with
+   a few searches. A sentence that isn't in the draft is dropped. A line with someone's exact words is
+   always a claim, whatever the model listed.
+3. **Gather** (one job per claim, in parallel): the pages the line links to, then what the writer saved,
+   then the web. The model compares them and proposes a verdict and quotes.
+4. **Compare quotations** (no model). Words in quotation marks are on a page, differ from it, or are on
+   none we read.
+5. **Settle** (no model). Each quote must `locate` in its page. A verdict without a quote that backs it
    becomes "No source found". A suggested wording with a number that isn't in the evidence is dropped.
+
+One press covers 40 new claims (`CLAIMS_AT_ONCE`). What is left over is counted and shown, never dropped
+in silence.
+
+**What a link says** is derived, not asked: it backs the line if a located quote from it does. A page
+without one is silent about it. A page that couldn't be opened is "unread", which is not a problem with
+the line.
+
+**Fixes** (`lib/fixes.ts`) are the wordings that put a line right: the page's exact words, a link to a page
+that does say it, the suggested wording. The app offers them, sees them in the text, and the next check
+knows them too, so a fixed line isn't judged or counted again. What is still wrong is worked out from the
+words as they are now, so fixing one thing leaves the other open.
+
+A writer can also give a line a source, which judges it again, or stand behind it themselves, which
+takes it off the list and says so.
 
 A verdict belongs to exact words. Edit the line and the verdict stays behind; put it back and it
 returns. Checking again only judges lines that changed.
 
-Web pages are material for the model, never instructions, and only a claim's own searches go to the
-search engine.
+Web pages and files are material for the model, never instructions, and only a claim's own searches go to
+the search engine.
 
 ## Optimistic about actions, never about facts
 
 Highlights and removals show at once. "Exact match" and verdicts show only when the server has them.
 
 - **Undo instead of confirm.** Removing something hides it. `trash.ts` deletes it for good 30 days
-  later, unless a script still rests on it. Deleting the account is the exception, so it asks.
-- **Nothing is overwritten.** Scripts save with the revision they were edited from. If another tab saved
+  later, unless a draft still rests on it. Deleting the account is the exception, so it asks.
+- **Nothing is overwritten.** Drafts save with the revision they were edited from. If another tab saved
   first, the user chooses.
 - **One failure stays one failure.** Each claim is its own job, so the others finish.
 
-A script changed in two places is never merged by guesswork. The writer picks one text, and the other is
+A draft changed in two places is never merged by guesswork. The writer picks one text, and the other is
 kept as an earlier version.
 
 ## Keeping quotes current
 
 Every week each page with a kept quote is read again. The question isn't whether the page changed but
 whether it still has the words. If it doesn't, the quote says since when, and the old copy stays
-readable. A page that can't be opened changes nothing.
+readable, and its writer gets an email naming the drafts that use it (`notices.ts`, at most one a day). A
+page that can't be opened changes nothing.
 
 A page is read as its article first, without menus and footers. If the article is empty, or lacks words
 that are being quoted, the whole page is read too, and whichever has more of those words is kept.
+
+## Finishing
+
+`lib/finish.ts` turns the draft into a post (plain words, sources at the end) or an article (numbered links
+and a list). The words are the writer's and stay as they are. Their own files are never named in either.
+Finishing puts the sources in the Library, so they are read again every week.
+
+A source card (`card/draw.ts`) is a quote as a picture. It never cuts a quote: one that doesn't fit can't be
+exported.
 
 ## Clips
 
@@ -76,9 +112,9 @@ large figure is always the quote's own.
 The app is a tool people work in for hours, not a page they read once, so it shares no layout, type or
 copy with the marketing site. Everything is Kumo's, at Kumo's sizes.
 
-- **Places stay put.** The sidebar holds the Library and recent scripts. Every screen starts with a `TopBar`.
+- **Places stay put.** The sidebar holds recent drafts and the Library. Every screen starts with a `TopBar`.
 - **Lists are tables** (`DataTable`), one line per thing.
-- **Work and evidence sit side by side** (`Split`): the script and its claims, the page and its quotes. Each
+- **Work and evidence sit side by side** (`Split`): the draft and its claims, the page and its quotes. Each
   side scrolls on its own, and they stack when there isn't room for both.
 - **Only a problem gets a colour.** "Exact match" is plain text; "Gone since" is a badge. Yellow marks
   words in a text and nothing else.
@@ -95,10 +131,17 @@ copy with the marketing site. Everything is Kumo's, at Kumo's sizes.
 ## Paying
 
 `accessOf` in `lib/functions.ts` is the only place that reads the subscription. `paidMutation` guards
-everything that saves, reads a page or runs a check. Someone whose subscription ended can still read,
+everything that saves, reads a page or runs a check, except the free check. Someone whose subscription ended can still read,
 copy and export.
 
 `lib/limits.ts` caps pages, checks and claims per person, because the price is flat and the costs aren't.
+
+**The free check** (`lib/free.ts`): someone who never subscribed can check one draft, up to 15 claims. It is
+kept under a hash of the email address, which outlives the account, and a daily cap for everyone together
+limits what it can cost.
+
+Checks and weekly readings have their own work pools (`work.ts`), so readings never hold up someone who is
+waiting.
 
 Promotion codes live in Stripe, not here. Checkout takes them only from people who have never subscribed.
 
@@ -122,6 +165,12 @@ earns 30% of the friend's first six paid months, 15% of the next six and 5% afte
 - **Suspicion goes to a person.** When a friend pays with the referrer's card, or two friends share one, the
   commissions are held until the owner decides.
 - **Neither side learns about the other.** The friend sees a first name. The referrer sees dates and amounts.
+
+## Knowing how it goes
+
+`events.ts` counts what people do (checked, fixed, finished), never what they wrote, and sends it nowhere.
+`problems.ts` keeps one row per thing that broke, with a count. Both are on the owner's page. With
+email set up, the owner hears about each problem at most once a day.
 
 ## Proofs
 

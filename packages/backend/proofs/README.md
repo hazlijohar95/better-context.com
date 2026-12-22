@@ -14,7 +14,7 @@ pnpm --filter @better-context/backend prove   # needs Dafny 4.11 on the PATH
 |              | A quote's words are always its stored page's words                                             | `convex/quotes.ts`, `recheck.ts`, `trash.ts` |
 |              | A late or repeated result changes nothing                                                      | `convex/checks.ts`                           |
 |              | A clip keeps every caveat and adds no words                                                    | `apps/app/src/clip/scenes.ts`                |
-|              | No paid work starts without a paying subscription                                              | `convex/lib/functions.ts`                    |
+|              | No paid work starts without a paying subscription, except one free check of 15 claims          | `convex/lib/functions.ts`, `lib/free.ts`     |
 
 What they don't cover: the proofs are about these models, which were written to
 match the TypeScript by reading it. Nothing checks the two against each other, so

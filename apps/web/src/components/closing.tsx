@@ -14,7 +14,7 @@ export function Closing() {
 					Be first to try it.
 				</h2>
 				<p className="mt-5 text-intro text-ink-2 md:text-lede md:font-normal">
-					Coming soon. Creators first.
+					Coming soon. Your first draft is free.
 				</p>
 				<div className="mt-9 flex justify-center">
 					<WaitlistForm id="join-email" />

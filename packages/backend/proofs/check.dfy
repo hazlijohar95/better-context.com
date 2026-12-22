@@ -258,3 +258,44 @@ method StartPaidWork(subscriptions: seq<Status>, queue: seq<Id>, job: Id) return
   if AccessOf(subscriptions) != Open { return queue; }
   return queue + [job];
 }
+
+/** The one check someone gets before they ever subscribe, and what it has used. */
+datatype Free = Unused | For(draft: Id, used: nat)
+const FreeClaims: nat := 15
+predicate Fair(free: Free) { free.For? ==> free.used <= FreeClaims }
+
+/** `requireCheck`: whether a check of this draft may start. */
+method RequireCheck(subscriptions: seq<Status>, free: Free, draft: Id) returns (ok: bool, after: Free)
+  requires Fair(free)
+  ensures Fair(after)
+  ensures ok ==> (AccessOf(subscriptions) == Open
+    || (AccessOf(subscriptions) == Never && after.For? && after.draft == draft && after.used < FreeClaims))
+  // It belongs to the first draft and never moves to another.
+  ensures free.For? ==> after == free
+{
+  if AccessOf(subscriptions) == Open { return true, free; }
+  if AccessOf(subscriptions) == Ended { return false, free; }
+  match free
+  case Unused => return true, For(draft, 0);
+  case For(d, used) => return d == draft && used < FreeClaims, free;
+}
+
+/** `takeClaim`, for someone who never subscribed. */
+function TakeClaim(free: Free): (bool, Free)
+{
+  if free.For? && free.used < FreeClaims then (true, For(free.draft, free.used + 1)) else (false, free)
+}
+
+function TakeMany(free: Free, times: nat): Free
+  decreases times
+{
+  if times == 0 then free else TakeMany(TakeClaim(free).1, times - 1)
+}
+
+lemma FreeStaysSmall(free: Free, times: nat)
+  requires Fair(free)
+  ensures Fair(TakeMany(free, times))
+  decreases times
+{
+  if times > 0 { FreeStaysSmall(TakeClaim(free).1, times - 1); }
+}

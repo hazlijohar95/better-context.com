@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { SITE_URL } from "#/content/site";
 import appCss from "../styles.css?url";
 
-const TITLE = "Better Context: save what you read, source included";
+const TITLE = "Better Context: check your draft before you post it";
 const SHARE_IMAGE = `${SITE_URL}/images/share.jpg`;
 
 export const Route = createRootRoute({
@@ -20,14 +20,14 @@ export const Route = createRootRoute({
 			{
 				name: "description",
 				content:
-					"Save what you read with its source, its date and its exact words. For creators who write, post and film.",
+					"Paste your draft. See which facts, quotes and links don’t hold, and fix them before you post. For marketers and founders who write with AI.",
 			},
 			{ name: "theme-color", content: "#ffffff" },
 			{ property: "og:title", content: TITLE },
 			{
 				property: "og:description",
 				content:
-					"Every quote with its page, its date and its exact words. For creators who write, post and film.",
+					"See which facts, quotes and links in your draft don’t hold, and fix them before you post.",
 			},
 			{ property: "og:type", content: "website" },
 			{ property: "og:site_name", content: "Better Context" },
@@ -37,7 +37,7 @@ export const Route = createRootRoute({
 			{
 				property: "og:image:alt",
 				content:
-					"Better context. Save what you read, source included. A script page with one line highlighted and its source cards clipped to it.",
+					"Better context. Save what you read, source included. A page with one line highlighted and its source cards clipped to it.",
 			},
 			{ name: "twitter:card", content: "summary_large_image" },
 		],

@@ -221,6 +221,7 @@ test("a wrong quotation and an empty link are found and fixed in one press", asy
 	expect(claims.map((one) => one.text)).toEqual([LINE]);
 
 	await dan.as.mutation(api.scripts.finish, { scriptId });
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
 	const library = await dan.as.query(api.sources.list, {
 		paginationOpts: { numItems: 10, cursor: null },
 	});
@@ -310,6 +311,7 @@ test("tells someone once when a quote in a draft leaves its page", async () => {
 	});
 	const { t, dan, scriptId, claim } = await judgedLine();
 	await dan.as.mutation(api.scripts.finish, { scriptId });
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
 	const [quote] = (await claim()).evidence;
 	if (!quote) throw new Error("no quote");
 	const { url: _, ...gone } = page("https://good.com/report", "Rewritten.");

@@ -15,11 +15,17 @@ It calls the providers and **spends credits**. It needs `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` and `CONTEXT_DEV_API_KEY` in the environment.
 
 - `claims.ts`: the claims. The prompts were tuned on the first 14, so the last 10
-  say more about real scripts. Each proof is copied from its page, never
+  say more about real drafts. Each proof is copied from its page, never
   written from memory.
 - `.cache/pages`: the text each claim was judged on. Kept out of git, because it
   is other people's writing and this repository is public.
 - `.cache/results`: every answer in full.
+
+`pnpm eval:drafts` measures the step before: whether every claim in a whole draft
+is found. It needs only `ANTHROPIC_API_KEY`, and runs each draft three times
+(`--times`), because a model doesn't answer the same way twice. **missed** is the
+one to watch: a line that isn't found is never checked, and nobody is told. The
+drafts in `full-drafts.ts` are invented.
 
 Reading the tables:
 

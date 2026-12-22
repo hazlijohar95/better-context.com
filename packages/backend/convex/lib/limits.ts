@@ -14,7 +14,7 @@ export const limits = new RateLimiter(components.rateLimiter, {
 	claim: { kind: "fixed window", rate: CLAIMS, period: CLAIM_DAYS * DAY },
 	retry: { kind: "token bucket", rate: 100, period: DAY, capacity: 60 },
 	/** For everyone together: the most a day of free checks can cost. */
-	freeCheck: { kind: "fixed window", rate: 200, period: DAY },
+	freeCheck: { kind: "fixed window", rate: 50, period: DAY },
 	event: { kind: "token bucket", rate: 100, period: DAY, capacity: 40 },
 	invite: { kind: "token bucket", rate: 50, period: DAY, capacity: 20 },
 });

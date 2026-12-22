@@ -1,6 +1,7 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import { note } from "./events";
 import { fixesOf } from "./lib/fixes";
 import { requireNewDraft } from "./lib/free";
@@ -11,7 +12,7 @@ import { checked, claimView } from "./lib/views";
 import { keepIt } from "./quotes";
 
 /** More than any draft that fits has. */
-export const MOST_CLAIMS = 400;
+export const MOST_CLAIMS = 250;
 
 export const list = userQuery({
 	args: {},
@@ -224,11 +225,30 @@ export const finish = userMutation({
 				if (!quote.kept) kept.add(quote._id);
 			}
 		}
-		// Each one can bring a page; the rest stay evidence without being re-read.
-		for (const quoteId of [...kept].slice(0, 60)) {
+		if (kept.size > 0) {
+			await ctx.scheduler.runAfter(0, internal.scripts.keepSources, {
+				quoteIds: [...kept].slice(0, 60),
+			});
+		}
+		return null;
+	},
+});
+
+/** A few at a time: keeping a quote touches its whole page, which can be large. */
+export const keepSources = internalMutation({
+	args: { quoteIds: v.array(v.id("quotes")) },
+	returns: v.null(),
+	handler: async (ctx, { quoteIds }): Promise<null> => {
+		for (const quoteId of quoteIds.slice(0, 5)) {
 			const quote = await ctx.db.get("quotes", quoteId);
 			// Taken out of the Library by hand, so it stays out.
-			if (quote?.deletedAt === undefined) await keepIt(ctx, quoteId);
+			if (quote && quote.deletedAt === undefined) await keepIt(ctx, quoteId);
+		}
+		const rest = quoteIds.slice(5);
+		if (rest.length > 0) {
+			await ctx.scheduler.runAfter(0, internal.scripts.keepSources, {
+				quoteIds: rest,
+			});
 		}
 		return null;
 	},

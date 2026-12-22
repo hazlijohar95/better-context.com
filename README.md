@@ -60,13 +60,25 @@ pnpm exec convex env set ANTHROPIC_WORKSPACE_ID wrkspc_...   # only if the key i
 pnpm exec convex env set CONTEXT_DEV_API_KEY ...
 ```
 
-Script checks use Claude. `ask` in `convex/lib/ai.ts` can also ask an OpenAI or DeepSeek model, which
-needs `OPENAI_API_KEY` or `DEEPSEEK_API_KEY` set the same way. Before a check sends anyone's script to
+Draft checks use Claude. `ask` in `convex/lib/ai.ts` can also ask an OpenAI or DeepSeek model, which
+needs `OPENAI_API_KEY` or `DEEPSEEK_API_KEY` set the same way. Before a check sends anyone's draft to
 either, name them on the privacy page.
+
+### Email
+
+Optional. Without it nothing is sent, and the app doesn't offer it. With it, people hear when a page
+no longer says what they quoted, and the owner hears once a day about each thing that broke:
+
+```sh
+cd packages/backend
+pnpm exec convex env set RESEND_API_KEY re_...
+pnpm exec convex env set EMAIL_FROM "Better Context <hello@better-context.com>"   # a domain verified in Resend
+```
 
 ### Stripe
 
-There is one plan, $18 a month, and no free one. For local work use a Stripe
+There is one plan, $18 a month, and no free one. One draft can be checked before paying
+(`convex/lib/free.ts`). For local work use a Stripe
 [sandbox](https://docs.stripe.com/sandboxes), never live keys:
 
 ```sh
@@ -102,7 +114,7 @@ stripe promotion_codes create -d "promotion[type]=coupon" -d "promotion[coupon]=
 ```
 
 Turn on the [customer portal](https://dashboard.stripe.com/settings/billing/portal) with cancelling and
-changing cards. Disputes and fraud warnings are logged as errors in Convex.
+changing cards. Disputes and fraud warnings show on the owner's page and are emailed to them.
 
 ### Referrals
 
@@ -126,7 +138,7 @@ pnpm exec convex data users
 pnpm exec convex run users:setOwner '{"userId":"...","owner":true}'
 ```
 
-"Referral payouts" then appears in your account menu. Payouts are prepared on the 1st of each month. **Nothing
+"Use, problems and payouts" then appears in your account menu. Payouts are prepared on the 1st of each month. **Nothing
 sends money by itself**: pay each one from PayPal, then mark it paid. Two things need attention when they appear
 in the Convex logs: `Referral balance mismatch` (don't pay until it is explained) and `Referral commission
 skipped` (a payment that wasn't in US dollars).
@@ -138,18 +150,24 @@ opens the address in `homepage_url` in its `manifest.json`; use `http://localhos
 
 ## Commands
 
-| Command                                            | Does                                                                              |
-| -------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `pnpm dev` / `dev:web` / `dev:app` / `dev:backend` | Dev servers                                                                       |
-| `pnpm build`                                       | Production builds (`.cloudflare/output`)                                          |
-| `pnpm typecheck`                                   | `tsc` in every package                                                            |
-| `pnpm check` / `pnpm format`                       | Biome lint + format                                                               |
-| `pnpm --filter @better-context/backend test`       | Referral tests, in memory, no deployment needed                                   |
-| `pnpm --filter @better-context/backend prove`      | Checks the [proofs](packages/backend/proofs) (needs Dafny)                        |
-| `pnpm --filter @better-context/web run deploy`     | `cf deploy` (same for `app`; `run` is needed because `pnpm deploy` is a built-in) |
+| Command                                             | Does                                                                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `pnpm dev` / `dev:web` / `dev:app` / `dev:backend`  | Dev servers                                                                                      |
+| `pnpm build`                                        | Production builds (`.cloudflare/output`)                                                         |
+| `pnpm typecheck`                                    | `tsc` in every package                                                                           |
+| `pnpm check` / `pnpm format`                        | Biome lint + format                                                                              |
+| `pnpm --filter @better-context/backend test`        | Tests, in memory, no deployment needed                                                           |
+| `pnpm --filter @better-context/backend eval:drafts` | How many claims a check misses in whole drafts. Spends credits ([evals](packages/backend/evals)) |
+| `pnpm --filter @better-context/backend prove`       | Checks the [proofs](packages/backend/proofs) (needs Dafny)                                       |
+| `pnpm --filter @better-context/web run deploy`      | `cf deploy` (same for `app`; `run` is needed because `pnpm deploy` is a built-in)                |
 
 Cloudflare is configured with `cf` (`cloudflare.config.ts` per app), not Wrangler.
 Production builds of `web` and `app` need `VITE_CONVEX_URL` set to the Convex production URL,
 e.g. in each app's `.env.production`. Without it the waitlist form on the site fails.
 Set all the variables above on the production deployment (`convex env set --prod`), then
 deploy the backend first: `pnpm --filter @better-context/backend run deploy`.
+
+After the first deploy with `snapshots.library`, run `convex run --prod sources:shelveAll` once, so checks
+can find what was in Libraries before it.
+
+Pull requests run `.github/workflows/ci.yml`: lint, types, tests and builds.
