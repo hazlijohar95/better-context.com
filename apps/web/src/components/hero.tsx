@@ -23,9 +23,9 @@ export function Hero() {
 					style={delay(120)}
 				>
 					<p className="text-intro font-semibold text-balance lg:text-lede">
-						Better content.{" "}
+						Save what you read, source included.{" "}
 						<span className="text-ink-2">
-							Save what you read, source included.
+							For creators who write, post and film.
 						</span>
 					</p>
 					<ul className="mt-5 space-y-1.5 text-body">

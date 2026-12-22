@@ -5,50 +5,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { objectById, type ProductObject } from "#/content/objects";
 import { Reveal } from "./reveal";
-
-// apple.com/store shelves: "Bold. Grey continuation." title, then coloured
-// feature cards (400 x 500) or white product cards (313 x 500) with an eyebrow,
-// a name, a detail line and a round chevron. 28px radius, 20px gap, paged with
-// the two round buttons under the right edge.
-const ITEMS: readonly {
-	id: ProductObject["id"];
-	eyebrow: string;
-	title: string;
-	detail: string;
-}[] = [
-	{
-		id: "claim",
-		eyebrow: "Quote",
-		title: "The exact words.",
-		detail: "Nothing paraphrased.",
-	},
-	{
-		id: "sources",
-		eyebrow: "Source",
-		title: "The original page.",
-		detail: "One tap back to it.",
-	},
-	{
-		id: "date",
-		eyebrow: "Date",
-		title: "Published or effective.",
-		detail: "Every quote carries its date.",
-	},
-	{
-		id: "caveat",
-		eyebrow: "Caveat",
-		title: "What to be careful of.",
-		detail: "It stays with the quote.",
-	},
-	{
-		id: "clip",
-		eyebrow: "Clip",
-		title: "Ready to film.",
-		detail: "9:16 MP4 + sources .md",
-	},
-];
 
 // Feature cards, after the Store's holiday page: one flat colour over a darker
 // block, one oversized object, a title and a few words. The render is the
@@ -128,44 +85,6 @@ export function Essentials() {
 					</a>
 				</li>
 			))}
-		</Shelf>
-	);
-}
-
-/** What a saved source carries: one studio object per part. */
-export function Parts() {
-	return (
-		<Shelf title="What you keep." tail="Every part of the source.">
-			{ITEMS.map((item) => {
-				const object = objectById(item.id);
-				return (
-					<li key={item.id} className="shrink-0 snap-start">
-						<a
-							href={object.href}
-							className="shelf-card relative flex h-[500px] w-[min(313px,72vw)] flex-col"
-						>
-							<img
-								src={object.image}
-								alt=""
-								width={768}
-								height={768}
-								loading="lazy"
-								className="render mx-auto mt-6 size-[260px] object-contain"
-							/>
-							<div className="mt-auto px-7 pb-8">
-								<p className="text-fine font-semibold text-eyebrow">
-									{item.eyebrow}
-								</p>
-								<h3 className="mt-1 text-body font-semibold">{item.title}</h3>
-								<p className="mt-5 max-w-[80%] text-caption text-ink">
-									{item.detail}
-								</p>
-							</div>
-							<Chevron />
-						</a>
-					</li>
-				);
-			})}
 		</Shelf>
 	);
 }

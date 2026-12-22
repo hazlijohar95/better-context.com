@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "#/content/site";
 import { Wordmark } from "./logo";
 import { Reveal } from "./reveal";
 import { WaitlistForm } from "./waitlist-form";
@@ -18,6 +19,15 @@ export function Closing() {
 				<div className="mt-9 flex justify-center">
 					<WaitlistForm id="join-email" />
 				</div>
+				<p className="mt-4 text-caption text-ink-2">
+					We’ll email you when it opens.{" "}
+					<a
+						href="/privacy"
+						className="text-(--color-link) underline underline-offset-2"
+					>
+						Privacy policy
+					</a>
+				</p>
 			</Reveal>
 			<Reveal delay={150}>
 				<img
@@ -59,6 +69,21 @@ export function SiteFooter() {
 						className="h-[15px] w-auto"
 					/>
 				</a>
+				<ul className="flex gap-5">
+					<li>
+						<a href="/privacy" className="hover:text-ink hover:underline">
+							Privacy
+						</a>
+					</li>
+					<li>
+						<a
+							href={`mailto:${CONTACT_EMAIL}`}
+							className="hover:text-ink hover:underline"
+						>
+							Contact
+						</a>
+					</li>
+				</ul>
 				<p>© 2026 better-context.com</p>
 			</div>
 		</footer>
