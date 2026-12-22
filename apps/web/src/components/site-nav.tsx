@@ -1,10 +1,12 @@
 import { Wordmark } from "./logo";
 
+// Rooted, so they also work from /privacy.
 const links = [
-	{ href: "#essentials", label: "Essentials" },
-	{ href: "#demo", label: "Demo" },
-	{ href: "#built", label: "Checks" },
-	{ href: "#clips", label: "Clips" },
+	{ href: "/#essentials", label: "Essentials" },
+	{ href: "/#demo", label: "Demo" },
+	{ href: "/#built", label: "Checks" },
+	{ href: "/#clips", label: "Clips" },
+	{ href: "/#faq", label: "FAQ" },
 ];
 
 export function SiteNav() {
@@ -15,7 +17,7 @@ export function SiteNav() {
 				className="mx-auto flex h-11 max-w-[1024px] items-center justify-between px-4 text-fine sm:px-[22px]"
 			>
 				<a
-					href="#top"
+					href="/#top"
 					aria-label="better-context.com home"
 					className="flex text-[0.9375rem] text-ink sm:text-base"
 				>
@@ -31,7 +33,7 @@ export function SiteNav() {
 					))}
 				</ul>
 				<a
-					href="#join"
+					href="/#join"
 					className="rounded-full bg-cta px-3 py-1 text-fine whitespace-nowrap text-white transition-colors hover:bg-cta-hover"
 				>
 					Join the waitlist
