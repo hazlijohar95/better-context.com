@@ -1,27 +1,38 @@
 import { api } from "@better-context/backend/api";
+import { Toasty } from "@cloudflare/kumo/components/toast";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import {
 	createRootRoute,
 	HeadContent,
 	Outlet,
 	Scripts,
+	useLocation,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { z } from "zod";
 import { AuthGate } from "../auth-gate";
+import { NotHere, PageError } from "../components/not-here";
+import { PlanGate } from "../components/plan-gate";
+import { Shell } from "../components/shell";
 import { convex } from "../convex";
+import { toasts } from "../lib/act";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
+	/** Set by Stripe when someone comes back from paying. */
+	validateSearch: z.object({ paid: z.literal(1).optional().catch(undefined) }),
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
+			{ name: "robots", content: "noindex" },
 			{ title: "Better Context" },
 		],
 		links: [{ rel: "stylesheet", href: appCss }],
 	}),
 	shellComponent: RootDocument,
 	component: App,
+	notFoundComponent: () => <NotHere />,
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
@@ -30,9 +41,9 @@ function RootDocument({ children }: { children: ReactNode }) {
 			<head>
 				<HeadContent />
 			</head>
-			<body>
+			<body className="text-kumo-default antialiased">
 				<ConvexAuthProvider client={convex} api={api.auth}>
-					{children}
+					<Toasty toastManager={toasts}>{children}</Toasty>
 				</ConvexAuthProvider>
 				<Scripts />
 			</body>
@@ -41,9 +52,16 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function App() {
+	const { pathname } = useLocation();
 	return (
 		<AuthGate>
-			<Outlet />
+			<PlanGate>
+				<Shell>
+					<PageError at={pathname}>
+						<Outlet />
+					</PageError>
+				</Shell>
+			</PlanGate>
 		</AuthGate>
 	);
 }

@@ -2,11 +2,14 @@
 
 pnpm monorepo.
 
-| Path               | What                                | Stack                                                                             | Dev URL               |
-| ------------------ | ----------------------------------- | --------------------------------------------------------------------------------- | --------------------- |
-| `apps/web`         | Marketing site (better-context.com) | TanStack Start, Tailwind v4, Cloudflare Workers                                   | http://localhost:3100 |
-| `apps/app`         | Product app                         | TanStack Start, Kumo (`@cloudflare/kumo`), Convex client, Cloudflare Workers      | http://localhost:3101 |
-| `packages/backend` | Backend                             | Convex; OpenAI, Anthropic, DeepSeek and context.dev clients in `convex/lib/ai.ts` | http://127.0.0.1:3210 |
+| Path               | What                                | Stack                                                                            | Dev URL               |
+| ------------------ | ----------------------------------- | -------------------------------------------------------------------------------- | --------------------- |
+| `apps/web`         | Marketing site (better-context.com) | TanStack Start, Tailwind v4, Cloudflare Workers                                  | http://localhost:3100 |
+| `apps/app`         | Product app                         | TanStack Start, Kumo (`@cloudflare/kumo`), Convex client, Cloudflare Workers     | http://localhost:3101 |
+| `apps/extension`   | Chrome extension                    | Manifest V3, no build                                                            |                       |
+| `packages/backend` | Backend                             | Convex; Claude checks claims, context.dev reads and searches pages, Stripe bills | http://127.0.0.1:3210 |
+
+How it fits together, and why: [docs/architecture.md](docs/architecture.md).
 
 ## Setup
 
@@ -15,7 +18,7 @@ Node 26 (`.nvmrc`), pnpm 10.
 ```sh
 pnpm install
 pnpm --filter @better-context/backend exec convex init
-# then set the three variables under "Google sign-in"
+# then set the variables under "Google sign-in", "Claude and context.dev" and "Stripe"
 pnpm dev          # Convex + web + app together
 ```
 
@@ -42,21 +45,64 @@ deployment, `https://<deployment>.convex.site/oauth/google/callback` in the clou
 for production. While the consent screen is in "Testing", only the test users listed under
 [Audience](https://console.cloud.google.com/auth/audience) can sign in.
 
-The sign-in screen only hides the app. Every Convex function that touches user data must
-call `getAuthUserId(ctx)` itself, as `users.current` does.
+The sign-in screen only hides the app. Every public Convex function that touches user data is built
+with `userQuery`, `userMutation`, `userAction` or `paidMutation` from `convex/lib/functions.ts`, which
+take the user from the session.
 
-### Provider keys
+### Claude and context.dev
 
 Keys live in the Convex deployment, never in the browser or the Workers:
 
 ```sh
 cd packages/backend
-pnpm exec convex env set OPENAI_API_KEY ...
 pnpm exec convex env set ANTHROPIC_API_KEY ...
-pnpm exec convex env set DEEPSEEK_API_KEY ...
+pnpm exec convex env set ANTHROPIC_WORKSPACE_ID wrkspc_...   # only if the key isn't limited to one workspace
 pnpm exec convex env set CONTEXT_DEV_API_KEY ...
-pnpm exec convex run providers:check   # verifies each key with a read-only call
 ```
+
+### Stripe
+
+There is one plan, $18 a month, and no free one. For local work use a Stripe
+[sandbox](https://docs.stripe.com/sandboxes), never live keys:
+
+```sh
+stripe prices create --currency usd --unit-amount 1800 -d "recurring[interval]=month" \
+  -d "product_data[name]=Better Context"      # prints the price ID
+cd packages/backend
+pnpm exec convex env set STRIPE_PRICE_ID price_...
+pnpm exec convex env set STRIPE_SECRET_KEY rk_test_...
+stripe listen --all-snapshot --forward-to http://127.0.0.1:3211/stripe/webhook   # prints the webhook secret
+pnpm exec convex env set STRIPE_WEBHOOK_SECRET whsec_...
+```
+
+`STRIPE_SECRET_KEY` should be a restricted key that can write Customers, Checkout Sessions, Customer
+portal and Subscriptions, and read Invoices and Charges. In production, add a webhook endpoint at
+`https://<deployment>.convex.site/stripe/webhook` for these events:
+
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed`, `customer.created`, `customer.updated`, `customer.deleted`,
+`customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
+`invoice.created`, `invoice.finalized`, `invoice.paid`, `invoice.payment_failed`,
+`payment_intent.succeeded`, `charge.refunded`, `charge.dispute.created`,
+`radar.early_fraud_warning.created`
+
+Checkout takes promotion codes from people who have never subscribed. A coupon says what the discount
+is; each code you hand out points at a coupon. For a first month at $1:
+
+```sh
+stripe coupons create -d id=first-month-1-usd -d "name=First month for \$1" -d amount_off=1700 \
+  -d currency=usd -d duration=once -d "applies_to[products][0]=prod_..."
+stripe promotion_codes create -d "promotion[type]=coupon" -d "promotion[coupon]=first-month-1-usd" \
+  -d code=YOURCODE -d max_redemptions=50
+```
+
+Turn on the [customer portal](https://dashboard.stripe.com/settings/billing/portal) with cancelling and
+changing cards. Disputes and fraud warnings are logged as errors in Convex.
+
+### Extension
+
+Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick `apps/extension`. It
+opens the address in `homepage_url` in its `manifest.json`; use `http://localhost:3101/` to try it locally.
 
 ## Commands
 
@@ -66,10 +112,11 @@ pnpm exec convex run providers:check   # verifies each key with a read-only call
 | `pnpm build`                                       | Production builds (`.cloudflare/output`)                                          |
 | `pnpm typecheck`                                   | `tsc` in every package                                                            |
 | `pnpm check` / `pnpm format`                       | Biome lint + format                                                               |
+| `pnpm --filter @better-context/backend prove`      | Checks the [proofs](packages/backend/proofs) (needs Dafny)                        |
 | `pnpm --filter @better-context/web run deploy`     | `cf deploy` (same for `app`; `run` is needed because `pnpm deploy` is a built-in) |
 
 Cloudflare is configured with `cf` (`cloudflare.config.ts` per app), not Wrangler.
 Production builds of `web` and `app` need `VITE_CONVEX_URL` set to the Convex production URL,
 e.g. in each app's `.env.production`. Without it the waitlist form on the site fails.
-Set the Google sign-in variables on the production deployment (`convex env set --prod`), then
+Set all the variables above on the production deployment (`convex env set --prod`), then
 deploy the backend first: `pnpm --filter @better-context/backend run deploy`.

@@ -30,9 +30,15 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly ANTHROPIC_API_KEY: string;
+  readonly ANTHROPIC_WORKSPACE_ID: string | undefined;
   readonly AUTH_GOOGLE_CLIENT_ID: string;
   readonly AUTH_GOOGLE_CLIENT_SECRET: string;
+  readonly CONTEXT_DEV_API_KEY: string;
   readonly SITE_URL: string;
+  readonly STRIPE_PRICE_ID: string;
+  readonly STRIPE_SECRET_KEY: string;
+  readonly STRIPE_WEBHOOK_SECRET: string;
 };
 
 /**

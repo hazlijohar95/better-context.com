@@ -1,0 +1,76 @@
+import { StripeSubscriptions } from "@convex-dev/stripe";
+import { v } from "convex/values";
+import { components, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import { env, internalQuery } from "./_generated/server";
+import { accessOf, fail, userAction, userQuery } from "./lib/functions";
+
+// One price, no free plan. Stripe's webhooks keep the subscription up to date
+// (http.ts); `accessOf` in lib/functions.ts decides what it allows.
+
+export const stripe = new StripeSubscriptions(components.stripe, {});
+
+export const access = userQuery({
+	args: {},
+	handler: (ctx) => accessOf(ctx, ctx.userId),
+});
+
+export const payer = internalQuery({
+	args: { userId: v.id("users") },
+	handler: async (ctx, args) => ({
+		user: await ctx.db.get("users", args.userId),
+		access: await accessOf(ctx, args.userId),
+	}),
+});
+
+/** Opens Stripe Checkout for the monthly subscription. Returns where to go. */
+export const checkout = userAction({
+	args: {},
+	returns: v.string(),
+	handler: async (ctx): Promise<string> => {
+		const {
+			user,
+			access,
+		}: { user: Doc<"users"> | null; access: { state: string } } =
+			await ctx.runQuery(internal.billing.payer, { userId: ctx.userId });
+		if (access.state === "active") {
+			fail("refused", "You’re already subscribed.");
+		}
+		const { customerId } = await stripe.getOrCreateCustomer(ctx, {
+			userId: ctx.userId,
+			...(user?.email ? { email: user.email } : {}),
+			...(user?.name ? { name: user.name } : {}),
+		});
+		const session = await stripe.createCheckoutSession(ctx, {
+			priceId: env.STRIPE_PRICE_ID,
+			customerId,
+			mode: "subscription",
+			successUrl: `${env.SITE_URL}/?paid=1`,
+			cancelUrl: `${env.SITE_URL}/`,
+			subscriptionMetadata: { userId: ctx.userId },
+			params: {
+				integration_identifier: "better-context-kqzwmtre",
+				// Codes are made in Stripe. They are for new subscribers, so nobody
+				// cancels and comes back for another cheap first month.
+				allow_promotion_codes: access.state !== "ended",
+			},
+		});
+		return session.url ?? fail("refused", "Checkout didn’t open. Try again.");
+	},
+});
+
+/** Opens Stripe's page for cards, invoices and cancelling. */
+export const portal = userAction({
+	args: {},
+	returns: v.string(),
+	handler: async (ctx): Promise<string> => {
+		const { customerId } = await stripe.getOrCreateCustomer(ctx, {
+			userId: ctx.userId,
+		});
+		const { url } = await stripe.createCustomerPortalSession(ctx, {
+			customerId,
+			returnUrl: `${env.SITE_URL}/settings`,
+		});
+		return url;
+	},
+});

@@ -53,6 +53,15 @@ function Privacy() {
 						ask Google for nothing else, and we never see your password.
 					</p>
 					<p>
+						<strong>What you put in the app</strong>: the links and scripts you
+						paste, the pages we read for you, and the quotes and caveats you
+						keep.
+					</p>
+					<p>
+						<strong>Your subscription</strong>: its status and your payment
+						history. Stripe collects your card details. We never see them.
+					</p>
+					<p>
 						<strong>Technical data</strong> that comes with any web request,
 						such as your IP address, browser type and the page you asked for. It
 						is used to deliver the site and the app, keep them secure and fix
@@ -72,24 +81,38 @@ function Privacy() {
 				<Section title="How we use it">
 					<p>
 						We use your waitlist email to tell you when Better Context opens,
-						and your Google profile to sign you in and show whose account it is.
-						We don’t sell either, or share them for anyone else’s marketing.
+						and your Google profile to sign you in, bill you and show whose
+						account it is. We use what you put in the app to save your quotes,
+						check your scripts and re-read the pages you quoted. We don’t sell
+						any of it, or share it for anyone else’s marketing.
+					</p>
+					<p>
+						When you check a script, all of it goes to Anthropic’s AI to find
+						its factual claims. Only searches about those claims go to a search
+						engine, never your script.
 					</p>
 				</Section>
 
 				<Section title="Who processes it for us">
 					<p>
 						Cloudflare hosts the site and the app, and measures visits. Convex
-						stores the waitlist and app accounts. Google handles sign-in. They
-						may process data outside your country.
+						stores the waitlist, app accounts and what you save. Google handles
+						sign-in. Stripe handles payments. Anthropic’s AI checks scripts, and
+						may keep what it is sent for up to 30 days. Context.dev searches the
+						web and opens the pages you save. They may process data outside your
+						country.
 					</p>
 				</Section>
 
 				<Section title="How long we keep it">
 					<p>
 						We keep your waitlist email until you ask us to delete it, or until
-						we no longer need the waitlist. We keep your Google profile until
-						you ask us to delete your account.
+						we no longer need the waitlist. We keep your account and what you
+						saved until you delete it. Something you remove in the app is
+						deleted for good after 30 days, except a quote or page that one of
+						your scripts still uses as a source. Deleting your account, in
+						Settings, deletes all of it straight away. Payment records are kept
+						for as long as the law requires.
 					</p>
 				</Section>
 

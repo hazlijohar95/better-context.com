@@ -2,16 +2,14 @@ import { api } from "@better-context/backend/api";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Loader } from "@cloudflare/kumo/components/loader";
-import { Surface } from "@cloudflare/kumo/components/surface";
-import { Text } from "@cloudflare/kumo/components/text";
 import {
 	type OauthFlowError,
 	useOauth,
 	useSignInWithGoogle,
 } from "@convex-dev/auth/methods/google/react";
-import { useAuthActions } from "@convex-dev/auth/react";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useConvexAuth } from "convex/react";
 import { type ReactNode, useState } from "react";
+import { FrontDoor } from "./components/front-door";
 import { GoogleLogo } from "./google-logo";
 
 /**
@@ -21,20 +19,16 @@ import { GoogleLogo } from "./google-logo";
  */
 export function AuthGate({ children }: { children: ReactNode }) {
 	const { isLoading, isAuthenticated } = useConvexAuth();
+	if (isLoading) return <Waiting />;
+	return isAuthenticated ? children : <SignIn />;
+}
 
-	if (isLoading) {
-		return (
-			<main className="grid min-h-dvh place-items-center">
-				<Loader aria-label="Loading" />
-			</main>
-		);
-	}
-	if (!isAuthenticated) return <SignIn />;
+export function Waiting({ children }: { children?: ReactNode }) {
 	return (
-		<>
-			<AccountBar />
+		<main className="grid min-h-dvh place-content-center justify-items-center gap-4 p-6 text-center">
+			<Loader aria-label="Loading" />
 			{children}
-		</>
+		</main>
 	);
 }
 
@@ -60,26 +54,24 @@ function SignIn() {
 		: flowError && flowErrorMessage(flowError);
 
 	return (
-		<main className="grid min-h-dvh place-items-center p-6">
-			<Surface className="flex w-full max-w-sm flex-col gap-6 rounded-lg p-8">
-				<div>
-					<Text variant="heading" as="h1">
-						Better Context
-					</Text>
-					<Text variant="secondary">Sign in to continue.</Text>
-				</div>
-				{error && <Banner role="alert" variant="error" description={error} />}
-				<Button
-					size="lg"
-					className="w-full justify-center"
-					icon={<GoogleLogo />}
-					loading={starting}
-					onClick={start}
-				>
-					Continue with Google
-				</Button>
-			</Surface>
-		</main>
+		<FrontDoor
+			title="Every fact, back to its source."
+			lede="Save what you read with its exact words, its source and its date. Then check your script against it."
+		>
+			{error && <Banner role="alert" variant="error" description={error} />}
+			<Button
+				size="lg"
+				className="w-full justify-center"
+				icon={<GoogleLogo />}
+				loading={starting}
+				onClick={start}
+			>
+				Continue with Google
+			</Button>
+			<p className="text-sm text-kumo-subtle">
+				$18 a month. You see the price again before you pay.
+			</p>
+		</FrontDoor>
 	);
 }
 
@@ -94,18 +86,4 @@ function flowErrorMessage(flowError: OauthFlowError): string {
 		case "OTHER_ERROR":
 			return "Something went wrong during sign-in. Please try again.";
 	}
-}
-
-function AccountBar() {
-	const user = useQuery(api.users.current);
-	const { signOut } = useAuthActions();
-
-	return (
-		<header className="flex items-center justify-end gap-3 px-8 py-3">
-			<Text variant="secondary">{user?.email ?? user?.name}</Text>
-			<Button size="sm" onClick={signOut}>
-				Sign out
-			</Button>
-		</header>
-	);
 }

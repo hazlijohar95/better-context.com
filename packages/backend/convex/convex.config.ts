@@ -1,16 +1,27 @@
 import authGoogle from "@convex-dev/auth/components/google/convex.config.js";
 import auth from "@convex-dev/auth/convex.config.js";
+import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
+import stripe from "@convex-dev/stripe/convex.config.js";
+import workpool from "@convex-dev/workpool/convex.config.js";
 import { defineApp } from "convex/server";
 import { v } from "convex/values";
 
 // Required, so a deployment that is missing one fails to deploy instead of
-// failing at the first sign-in. See "Google sign-in" in the README.
+// failing on someone's first sign-in, payment or page. See the README.
 const app = defineApp({
 	env: {
 		AUTH_GOOGLE_CLIENT_ID: v.string(),
 		AUTH_GOOGLE_CLIENT_SECRET: v.string(),
 		/** Origin of the app (apps/app), the only place a sign-in may return to. */
 		SITE_URL: v.string(),
+		ANTHROPIC_API_KEY: v.string(),
+		/** Needed only when the key isn't limited to one workspace. */
+		ANTHROPIC_WORKSPACE_ID: v.optional(v.string()),
+		CONTEXT_DEV_API_KEY: v.string(),
+		STRIPE_SECRET_KEY: v.string(),
+		STRIPE_WEBHOOK_SECRET: v.string(),
+		/** The monthly price, the only one the app sells. */
+		STRIPE_PRICE_ID: v.string(),
 	},
 });
 
@@ -24,5 +35,10 @@ app.use(authGoogle, {
 		CLIENT_SECRET: app.env.AUTH_GOOGLE_CLIENT_SECRET,
 	},
 });
+
+app.use(stripe);
+app.use(rateLimiter);
+/** Reads pages and checks claims; see work.ts. */
+app.use(workpool);
 
 export default app;
