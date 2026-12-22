@@ -12,6 +12,7 @@ import {
 	CheckCircleIcon,
 	CircleIcon,
 	FileTextIcon,
+	FlaskIcon,
 	GearIcon,
 	HandCoinsIcon,
 	QuestionIcon,
@@ -96,6 +97,13 @@ function Places() {
 							active={pathname === "/" || pathname.startsWith("/sources/")}
 						>
 							Library
+						</Sidebar.MenuButton>
+						<Sidebar.MenuButton
+							href="/labs"
+							icon={FlaskIcon}
+							active={pathname.startsWith("/labs")}
+						>
+							Labs
 						</Sidebar.MenuButton>
 					</Sidebar.Menu>
 				</Sidebar.Group>

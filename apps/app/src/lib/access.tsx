@@ -1,6 +1,6 @@
 import { api } from "@better-context/backend/api";
 import type { Id } from "@better-context/backend/dataModel";
-import { CLAIMS } from "@better-context/backend/lib/plan";
+import { CLAIMS, LAB_CREDITS } from "@better-context/backend/lib/plan";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, useContext, useState } from "react";
@@ -15,6 +15,7 @@ const AccessContext = createContext<Access>({
 	endsAt: null,
 	free: null,
 	claims: null,
+	labs: null,
 });
 export const AccessProvider = AccessContext.Provider;
 export const useAccess = () => useContext(AccessContext);
@@ -26,6 +27,14 @@ export function useClaimsLeft(): Access["claims"] {
 	return claims?.fullAt && claims.fullAt <= Date.now()
 		? { left: CLAIMS, fullAt: null }
 		: claims;
+}
+
+/** The same for credits in Labs. */
+export function useLabCredits(): Access["labs"] {
+	const { labs } = useAccess();
+	return labs?.fullAt && labs.fullAt <= Date.now()
+		? { left: LAB_CREDITS, fullAt: null }
+		: labs;
 }
 
 /** Set around the example, where nothing is saved and nothing can be checked. */
