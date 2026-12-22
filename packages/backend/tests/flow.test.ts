@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, components, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { sendEmail } from "../convex/lib/email";
 import { fixesOf, problemOf } from "../convex/lib/fixes";
 import { CLAIMS_AT_ONCE, FREE_CLAIMS } from "../convex/lib/plan";
 import { checked } from "../convex/lib/views";
@@ -380,8 +381,13 @@ test("a page taken out of the Library stays out when a draft is finished", async
 	expect(source?.savedAt).toBeUndefined();
 });
 
+function emailIsSetUp() {
+	vi.stubEnv("CLOUDFLARE_EMAIL_TOKEN", "test");
+	vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "account");
+}
+
 test("the owner hears about a problem again, a day later, and after a failed email", async () => {
-	vi.stubEnv("RESEND_API_KEY", "re_test");
+	emailIsSetUp();
 	let works = false;
 	const sent: string[] = [];
 	vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
@@ -415,7 +421,7 @@ test("the owner hears about a problem again, a day later, and after a failed ema
 });
 
 test("tells someone once when a quote in a draft leaves its page", async () => {
-	vi.stubEnv("RESEND_API_KEY", "re_test");
+	emailIsSetUp();
 	const sent: { to: string; text: string }[] = [];
 	vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
 		sent.push(JSON.parse(init.body));
@@ -438,6 +444,19 @@ test("tells someone once when a quote in a draft leaves its page", async () => {
 	expect(sent).toHaveLength(1);
 	expect(sent[0]?.to).toBe("dan@example.com");
 	expect(sent[0]?.text).toContain("Used in: Intro.");
+});
+
+test("someone who can't be emailed is not tried again", async () => {
+	emailIsSetUp();
+	const refuse = (code: number) =>
+		vi.stubGlobal("fetch", async () =>
+			Response.json({ errors: [{ code }] }, { status: 400 }),
+		);
+	const email = { to: "a@example.com", subject: "Hi", text: "Hi" };
+	refuse(10205);
+	await sendEmail(email);
+	refuse(10001);
+	await expect(sendEmail(email)).rejects.toThrow("400 (10001)");
 });
 
 test("says what is gone in words", () => {

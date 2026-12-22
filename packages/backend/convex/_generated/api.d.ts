@@ -49,7 +49,6 @@ import type * as scripts from "../scripts.js";
 import type * as sources from "../sources.js";
 import type * as trash from "../trash.js";
 import type * as users from "../users.js";
-import type * as waitlist from "../waitlist.js";
 import type * as work from "../work.js";
 
 import type {
@@ -100,7 +99,6 @@ declare const fullApi: ApiFromModules<{
   sources: typeof sources;
   trash: typeof trash;
   users: typeof users;
-  waitlist: typeof waitlist;
   work: typeof work;
 }>;
 

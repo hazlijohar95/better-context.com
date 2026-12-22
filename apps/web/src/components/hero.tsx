@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { objects } from "#/content/objects";
+import { APP_URL } from "#/content/site";
 
 const delay = (ms: number) => ({ "--rise-delay": `${ms}ms` }) as CSSProperties;
 
@@ -30,8 +31,8 @@ export function Hero() {
 					</p>
 					<ul className="mt-5 space-y-1.5 text-body">
 						<li>
-							<a href="#join" className="text-link">
-								Join the waitlist
+							<a href={APP_URL} className="text-link">
+								Check a draft free
 							</a>
 						</li>
 						<li>
@@ -82,8 +83,8 @@ export function Hero() {
 						The page, the date, the exact words.
 					</p>
 					<div className="mt-6 flex justify-center gap-4">
-						<a href="#join" className="pill pill-primary">
-							Join the waitlist
+						<a href={APP_URL} className="pill pill-primary">
+							Check a draft free
 						</a>
 						<a href="#demo" className="pill pill-outline">
 							See it work

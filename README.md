@@ -23,7 +23,7 @@ pnpm dev          # Convex + web + app together
 ```
 
 `convex init` creates a local Convex deployment with no account and writes
-`packages/backend/.env.local`. The site and the app read `CONVEX_URL` from there.
+`packages/backend/.env.local`. The app reads `CONVEX_URL` from there.
 To use a cloud Convex project instead: `pnpm --filter @better-context/backend exec convex login`, then `convex dev` again.
 
 ### Google sign-in
@@ -66,13 +66,15 @@ either, name them on the privacy page.
 
 ### Email
 
-Optional. Without it nothing is sent, and the app doesn't offer it. With it, people hear when a page
-no longer says what they quoted, and the owner hears once a day about each thing that broke:
+Optional, through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Without
+it nothing is sent, and the app doesn't offer it. With it, people hear when a page no longer says what
+they quoted, and the owner hears once a day about each thing that broke. The sender's domain must be
+set up there first (`cf email-sending subdomains create`):
 
 ```sh
 cd packages/backend
-pnpm exec convex env set RESEND_API_KEY re_...
-pnpm exec convex env set EMAIL_FROM "Better Context <hello@better-context.com>"   # a domain verified in Resend
+pnpm exec convex env set CLOUDFLARE_ACCOUNT_ID ...
+pnpm exec convex env set CLOUDFLARE_EMAIL_TOKEN ...   # an account token with only "Email Sending Write"
 ```
 
 ### Stripe
@@ -163,8 +165,8 @@ opens the address in `homepage_url` in its `manifest.json`; use `http://localhos
 | `pnpm --filter @better-context/web run deploy`      | `cf deploy` (same for `app`; `run` is needed because `pnpm deploy` is a built-in)                |
 
 Cloudflare is configured with `cf` (`cloudflare.config.ts` per app), not Wrangler.
-Production builds of `web` and `app` need `VITE_CONVEX_URL` set to the Convex production URL,
-e.g. in each app's `.env.production`. Without it the waitlist form on the site fails.
+Production builds of `app` need `VITE_CONVEX_URL` set to the Convex production URL, e.g. in its
+`.env.production`.
 Set all the variables above on the production deployment (`convex env set --prod`), then
 deploy the backend first: `pnpm --filter @better-context/backend run deploy`.
 

@@ -37,16 +37,12 @@ function Privacy() {
 					Last updated 22 December 2026
 				</p>
 				<p className="mt-8 text-intro">
-					This policy covers the better-context.com website, its waitlist and
-					the app at app.better-context.com. {OPERATOR} runs them and is
-					responsible for the data described here.
+					This policy covers the better-context.com website and the app at
+					app.better-context.com. {OPERATOR} runs them and is responsible for
+					the data described here.
 				</p>
 
 				<Section title="What we collect">
-					<p>
-						<strong>Your email address</strong>, if you join the waitlist, and
-						the time you joined.
-					</p>
 					<p>
 						<strong>Your Google profile</strong>, if you sign in to the app:
 						your name, email address, profile picture and Google account ID. We
@@ -96,8 +92,7 @@ function Privacy() {
 
 				<Section title="How we use it">
 					<p>
-						We use your waitlist email to tell you when Better Context opens,
-						and your Google profile to sign you in, bill you and show whose
+						We use your Google profile to sign you in, bill you and show whose
 						account it is. We use what you put in the app to save your quotes,
 						check your drafts, re-read the pages you quoted and tell you when
 						one no longer says it. You can turn those emails off in Settings.
@@ -120,37 +115,34 @@ function Privacy() {
 
 				<Section title="Who processes it for us">
 					<p>
-						Cloudflare hosts the site and the app, and measures visits. Convex
-						stores the waitlist, app accounts and what you save. Google handles
+						Cloudflare hosts the site and the app, measures visits and sends our
+						emails. Convex stores app accounts and what you save. Google handles
 						sign-in. Stripe handles payments. PayPal sends referral payouts.
-						Resend sends our emails. Anthropic’s AI checks drafts, and may keep
-						what it is sent for up to 30 days. Context.dev searches the web and
-						opens the pages you save or link to. They may process data outside
-						your country.
+						Anthropic’s AI checks drafts, and may keep what it is sent for up to
+						30 days. Context.dev searches the web and opens the pages you save
+						or link to. They may process data outside your country.
 					</p>
 				</Section>
 
 				<Section title="How long we keep it">
 					<p>
-						We keep your waitlist email until you ask us to delete it, or until
-						we no longer need the waitlist. We keep your account and what you
-						saved until you delete it, and the events for as long as the
-						account. Something you remove in the app is deleted for good after
-						30 days, except a quote or page that one of your drafts still uses
-						as a source. Deleting your account, in Settings, deletes all of it
-						straight away, except for referral and payment records. We keep
-						those for as long as the law requires. For a referral they include a
-						scrambled form of your email address, so the same account can’t use
-						an invite twice. We keep the same scrambled form if you used the
-						free check, so it stays one per person. Error messages go after 30
-						days.
+						We keep your account and what you saved until you delete it, and the
+						events for as long as the account. Something you remove in the app
+						is deleted for good after 30 days, except a quote or page that one
+						of your drafts still uses as a source. Deleting your account, in
+						Settings, deletes all of it straight away, except for referral and
+						payment records. We keep those for as long as the law requires. For
+						a referral they include a scrambled form of your email address, so
+						the same account can’t use an invite twice. We keep the same
+						scrambled form if you used the free check, so it stays one per
+						person. Error messages go after 30 days.
 					</p>
 				</Section>
 
 				<Section title="Your choices">
 					<p>
-						You can ask for a copy of your data, correct it, delete it, delete
-						your account, or leave the waitlist at any time. Email{" "}
+						You can ask for a copy of your data, correct it, delete it, or
+						delete your account at any time. Email{" "}
 						<a
 							href={`mailto:${CONTACT_EMAIL}`}
 							className="text-(--color-link) underline underline-offset-2"

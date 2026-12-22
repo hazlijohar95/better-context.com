@@ -104,11 +104,6 @@ export default defineSchema({
 		/** Doesn't want email about their quotes. */
 		noEmail: v.optional(v.boolean()),
 	}).index("by_owner", ["owner"]),
-	/** People who asked to be told when the product opens. */
-	waitlist: defineTable({
-		/** Trimmed and lowercased, so one person is one row. */
-		email: v.string(),
-	}).index("by_email", ["email"]),
 
 	/** A page someone saved, or one a check found. */
 	sources: defineTable({
