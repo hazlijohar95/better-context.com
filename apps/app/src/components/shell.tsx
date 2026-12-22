@@ -9,9 +9,12 @@ import { type LinkComponentProps, LinkProvider } from "@cloudflare/kumo/utils";
 import { useAuthActions } from "@convex-dev/auth/react";
 import {
 	BooksIcon,
+	CheckCircleIcon,
+	CircleIcon,
 	FileTextIcon,
 	GearIcon,
 	HandCoinsIcon,
+	QuestionIcon,
 	SignOutIcon,
 	UserIcon,
 	UserPlusIcon,
@@ -20,6 +23,7 @@ import {
 } from "@phosphor-icons/react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { forwardRef, type ReactNode, useEffect } from "react";
 import { type Access, useStripe } from "../lib/access";
 import { useOffline } from "../lib/connection";
@@ -94,6 +98,7 @@ function Places() {
 						</Sidebar.MenuButton>
 					</Sidebar.Menu>
 				</Sidebar.Group>
+				{scripts && <FirstDraft scripts={scripts} />}
 				{scripts && scripts.length > 0 && (
 					<Sidebar.Group>
 						<Sidebar.GroupLabel>Recent drafts</Sidebar.GroupLabel>
@@ -129,6 +134,64 @@ function Places() {
 	);
 }
 
+/**
+ * How far someone is with their first draft. It shows up once something is done
+ * and goes when the draft is, so there is nothing to put away.
+ */
+function FirstDraft({
+	scripts,
+}: {
+	scripts: FunctionReturnType<typeof api.scripts.list>;
+}) {
+	const { pathname } = useLocation();
+	const toured = useQuery(api.users.current)?.toured === true;
+	const checked = scripts.filter((script) => script.checked);
+	const [draft] = checked;
+	const knows = checked.length > 1 || scripts.some(({ finished }) => finished);
+	if (knows || (!toured && !draft)) return null;
+	const steps = [
+		// A draft of their own says more than the example did.
+		...(draft
+			? []
+			: [{ label: "See a finished check", href: "/example", done: true }]),
+		{
+			label: "Check a draft of yours",
+			href: draft ? `/scripts/${draft._id}` : "/scripts",
+			done: draft !== undefined,
+		},
+		{
+			label: "Copy it with its sources",
+			href: draft ? `/scripts/${draft._id}` : "/scripts",
+			done: false,
+		},
+	];
+	return (
+		<Sidebar.Group>
+			<Sidebar.GroupLabel>Your first draft</Sidebar.GroupLabel>
+			<Sidebar.Menu>
+				{steps.map(({ label, href, done }) => (
+					<Sidebar.MenuButton
+						key={label}
+						size="sm"
+						href={href}
+						active={href === "/example" && pathname === href}
+						icon={
+							done ? (
+								<CheckCircleIcon weight="fill" className="text-kumo-success" />
+							) : (
+								<CircleIcon />
+							)
+						}
+					>
+						<span className={done ? "text-kumo-subtle" : ""}>{label}</span>
+						{done && <span className="sr-only">, done</span>}
+					</Sidebar.MenuButton>
+				))}
+			</Sidebar.Menu>
+		</Sidebar.Group>
+	);
+}
+
 function Account() {
 	const user = useQuery(api.users.current);
 	const { signOut } = useAuthActions();
@@ -154,6 +217,12 @@ function Account() {
 					onClick={() => navigate({ to: "/settings" })}
 				>
 					Settings and billing
+				</DropdownMenu.Item>
+				<DropdownMenu.Item
+					icon={QuestionIcon}
+					onClick={() => navigate({ to: "/example" })}
+				>
+					How it works
 				</DropdownMenu.Item>
 				{user?.owner && (
 					<DropdownMenu.Item
@@ -211,6 +280,9 @@ function FreeNotice({ free }: { free: NonNullable<Access["free"]> }) {
 	const { pathname } = useLocation();
 	const here = pathname === `/scripts/${free.scriptId}`;
 	const used = free.scriptId !== null && (free.left === 0 || !here);
+	// The first screen says it itself, and the example doesn't touch it.
+	if (!used && !pathname.startsWith("/scripts/")) return null;
+	if (pathname === "/example") return null;
 	return (
 		<Notice>
 			<Banner

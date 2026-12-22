@@ -4,7 +4,7 @@ import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, useContext, useState } from "react";
 import { attempt } from "./act";
-import { useOffline } from "./connection";
+import { useCameBack, useOffline } from "./connection";
 
 export type Access = FunctionReturnType<typeof api.billing.access>;
 
@@ -17,12 +17,18 @@ const AccessContext = createContext<Access>({
 export const AccessProvider = AccessContext.Provider;
 export const useAccess = () => useContext(AccessContext);
 
+/** Set around the example, where nothing is saved and nothing can be checked. */
+const ExampleContext = createContext(false);
+export const ExampleProvider = ExampleContext.Provider;
+export const useIsExample = () => useContext(ExampleContext);
+
 /** Whether the user can save and check. The server decides again on every call. */
 export function useCanWork(): boolean {
 	return useAccess().state === "active";
 }
 
 export const NEEDS_PLAN = "Subscribe to save and check";
+const EXAMPLE = "This is an example. You can do this in a draft of yours";
 const OFFLINE = "You’re offline. Reading pages and checking need a connection";
 
 /**
@@ -32,6 +38,7 @@ const OFFLINE = "You’re offline. Reading pages and checking need a connection"
 export function useBlocked(): string | null {
 	const canWork = useCanWork();
 	const offline = useOffline();
+	if (useIsExample()) return EXAMPLE;
 	if (!canWork) return NEEDS_PLAN;
 	return offline ? OFFLINE : null;
 }
@@ -53,6 +60,7 @@ export function useStripe(page: "checkout" | "portal") {
 	const [opening, setOpening] = useState(false);
 	const checkout = useAction(api.billing.checkout);
 	const portal = useAction(api.billing.portal);
+	useCameBack(() => setOpening(false));
 	const open = async () => {
 		setOpening(true);
 		const url = await attempt(

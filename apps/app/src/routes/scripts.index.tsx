@@ -10,6 +10,7 @@ import { useState } from "react";
 import { DataTable, LoadingRows, OpenRow } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
+import { Welcome } from "../components/welcome";
 import { useCheckBlocked } from "../lib/access";
 import { attempt, offerUndo } from "../lib/act";
 import { useRemoveScript } from "../lib/optimistic";
@@ -33,22 +34,16 @@ function ScriptList() {
 		});
 	};
 
+	if (scripts?.length === 0) return <Welcome />;
 	return (
 		<>
 			<PageTitle>Drafts</PageTitle>
-			<TopBar actions={scripts?.length !== 0 && <NewScript />}>
+			<TopBar actions={<NewScript />}>
 				<ScreenTitle>Drafts</ScreenTitle>
 			</TopBar>
 			<Page>
 				{scripts === undefined ? (
 					<LoadingRows label="Loading your drafts" />
-				) : scripts.length === 0 ? (
-					<div className="flex flex-col items-center gap-4 px-4 py-16 text-center">
-						<p className="text-kumo-subtle">
-							No drafts yet. Start one and paste your text to check its facts.
-						</p>
-						<NewScript />
-					</div>
 				) : (
 					<DataTable
 						head={

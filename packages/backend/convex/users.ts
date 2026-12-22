@@ -6,6 +6,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server";
 import { emailWorks } from "./lib/email";
+import { userMutation } from "./lib/functions";
 
 const method = v.object({
 	name: v.literal("google"),
@@ -54,6 +55,16 @@ export const current = query({
 		/** Whether we write when a quote is gone. Null while email isn't set up. */
 		const emails = emailWorks() ? !noEmail : null;
 		return { ...rest, emails };
+	},
+});
+
+/** The tour was finished or closed, on any device. */
+export const endTour = userMutation({
+	args: {},
+	returns: v.null(),
+	handler: async (ctx) => {
+		await ctx.db.patch("users", ctx.userId, { toured: true });
+		return null;
 	},
 });
 

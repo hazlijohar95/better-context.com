@@ -36,13 +36,25 @@ export function PlanGate({ children }: { children: ReactNode }) {
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
 	const active = access?.state === "active";
+	const drafts = useQuery(api.scripts.list, paid ? {} : "skip");
 
-	// Back from Stripe, and the payment has arrived.
+	// Back from Stripe, and the payment has arrived. They go on where they were.
 	useEffect(() => {
-		if (!paid || !active) return;
-		toasts.add({ title: "You’re in. Paste a draft to start." });
-		void navigate({ to: "/", replace: true });
-	}, [paid, active, navigate]);
+		if (!paid || !active || !drafts) return;
+		toasts.add({
+			title: "You’re subscribed",
+			description: `Check up to ${CLAIMS} claims every ${CLAIM_DAYS} days, and save pages to your Library.`,
+		});
+		const [latest] = drafts;
+		if (latest) {
+			void navigate({
+				to: "/scripts/$scriptId",
+				params: { scriptId: latest._id },
+				search: {},
+				replace: true,
+			});
+		} else void navigate({ to: "/", search: {}, replace: true });
+	}, [paid, active, drafts, navigate]);
 
 	// An invite is for a first subscription, so it has done its work.
 	const subscribed = access !== undefined && access.state !== "none";

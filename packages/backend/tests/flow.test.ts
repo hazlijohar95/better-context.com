@@ -494,3 +494,29 @@ test("the same problem is one row, without addresses", async () => {
 	const visitor = await person("vis");
 	await expect(visitor.as.query(api.problems.list, {})).rejects.toThrow();
 });
+
+test("the tour is over for good once it was closed, and only for that person", async () => {
+	const { person } = await setUp();
+	const ann = await person("ann");
+	const bob = await person("bob");
+	expect((await ann.as.query(api.users.current))?.toured).toBeUndefined();
+	await ann.as.mutation(api.users.endTour);
+	await ann.as.mutation(api.users.endTour);
+	expect((await ann.as.query(api.users.current))?.toured).toBe(true);
+	expect((await bob.as.query(api.users.current))?.toured).toBeUndefined();
+});
+
+test("the list of drafts says how far each one is", async () => {
+	const { person, start } = await setUp();
+	const ann = await person("ann");
+	const stage = async () => {
+		const [draft] = await ann.as.query(api.scripts.list);
+		return draft && { checked: draft.checked, finished: draft.finished };
+	};
+	await ann.as.mutation(api.scripts.create, { body: "Fact." });
+	expect(await stage()).toEqual({ checked: false, finished: false });
+	const scriptId = await start(ann, "Another fact.");
+	expect(await stage()).toEqual({ checked: true, finished: false });
+	await ann.as.mutation(api.scripts.finish, { scriptId });
+	expect(await stage()).toEqual({ checked: true, finished: true });
+});

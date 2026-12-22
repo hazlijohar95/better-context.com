@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ExampleRouteImport } from './routes/example'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as SaveRouteImport } from './routes/save'
@@ -23,6 +24,11 @@ import { Route as SourcesSourceIdRouteImport } from './routes/sources.$sourceId'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExampleRoute = ExampleRouteImport.update({
+  id: '/example',
+  path: '/example',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InviteRoute = InviteRouteImport.update({
@@ -73,6 +79,7 @@ const SourcesSourceIdRoute = SourcesSourceIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/example': typeof ExampleRoute
   '/invite': typeof InviteRoute
   '/owner': typeof OwnerRoute
   '/save': typeof SaveRoute
@@ -85,6 +92,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/example': typeof ExampleRoute
   '/invite': typeof InviteRoute
   '/owner': typeof OwnerRoute
   '/save': typeof SaveRoute
@@ -98,6 +106,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/example': typeof ExampleRoute
   '/invite': typeof InviteRoute
   '/owner': typeof OwnerRoute
   '/save': typeof SaveRoute
@@ -112,6 +121,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/example'
     | '/invite'
     | '/owner'
     | '/save'
@@ -124,6 +134,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/example'
     | '/invite'
     | '/owner'
     | '/save'
@@ -136,6 +147,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/example'
     | '/invite'
     | '/owner'
     | '/save'
@@ -149,6 +161,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ExampleRoute: typeof ExampleRoute
   InviteRoute: typeof InviteRoute
   OwnerRoute: typeof OwnerRoute
   SaveRoute: typeof SaveRoute
@@ -167,6 +180,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/example': {
+      id: '/example'
+      path: '/example'
+      fullPath: '/example'
+      preLoaderRoute: typeof ExampleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite': {
@@ -237,6 +257,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ExampleRoute: ExampleRoute,
   InviteRoute: InviteRoute,
   OwnerRoute: OwnerRoute,
   SaveRoute: SaveRoute,

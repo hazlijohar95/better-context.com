@@ -106,6 +106,10 @@ const SETTLED: ReadonlySet<Standing> = new Set([
 export const needsYou = ({ standing }: PlacedClaim): boolean =>
 	!SETTLED.has(standing);
 
+/** Nothing is left to decide or to wait for. */
+export const isSettled = (placed: readonly PlacedClaim[]): boolean =>
+	placed.every((one) => !needsYou(one) && one.standing !== "working");
+
 /** The line is in the draft and its sources say what it says. */
 export const isBacked = ({ standing }: PlacedClaim): boolean =>
 	standing === "supported" || standing === "reworded";

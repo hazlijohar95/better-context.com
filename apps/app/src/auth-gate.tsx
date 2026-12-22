@@ -14,9 +14,12 @@ import {
 } from "@convex-dev/auth/methods/google/react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { type ReactNode, useState } from "react";
-import { FrontDoor, PrivacyLink } from "./components/front-door";
+import { OpenDoor, PrivacyLink } from "./components/front-door";
+import { Specimen } from "./components/specimen";
 import { GoogleLogo } from "./google-logo";
-import { useNeverConnected } from "./lib/connection";
+import { copy } from "./lib/act";
+import { useCameBack, useNeverConnected, useOffline } from "./lib/connection";
+import { isInAppBrowser } from "./lib/in-app-browser";
 import { currentInvite } from "./lib/invite";
 
 /**
@@ -58,6 +61,9 @@ function SignIn() {
 	const [startFailed, setStartFailed] = useState(false);
 	const [code] = useState(currentInvite);
 	const invite = useQuery(api.referrals.lookup, code ? { code } : "skip");
+	const offline = useOffline();
+	const [inApp] = useState(() => isInAppBrowser(navigator.userAgent));
+	useCameBack(() => setStarting(false));
 
 	async function start() {
 		setStarting(true);
@@ -77,43 +83,71 @@ function SignIn() {
 	// Wait for the offer rather than change the page under someone reading it.
 	if (code && invite === undefined) return <Waiting />;
 	return (
-		<FrontDoor
+		<OpenDoor
 			title={
 				invite
 					? `${invite.name ?? "A friend"} invited you to Better Context`
-					: "Sign in to Better Context"
+					: "Sign in to check a draft"
 			}
+			inside={<Specimen />}
 		>
-			{invite && (
-				<p>
-					Check a draft before you post it: its facts, its quotes and whether
-					its links say what you wrote.
-				</p>
+			<p className="text-pretty text-kumo-subtle">
+				We check its facts, its quotes and whether its links say what you wrote,
+				before anyone else reads it.
+			</p>
+			{inApp && (
+				<Banner
+					variant="alert"
+					title="Open this page in your own browser"
+					description="Google doesn’t allow signing in inside another app. Copy the link and paste it in Safari or Chrome."
+					action={
+						<Button
+							size="sm"
+							onClick={() =>
+								copy(
+									code
+										? `${window.location.origin}/r/${code}`
+										: window.location.href,
+									"Link copied",
+								)
+							}
+						>
+							Copy link
+						</Button>
+					}
+				/>
 			)}
 			{error && <Banner role="alert" variant="error" description={error} />}
 			<Button
 				className="w-full justify-center"
 				icon={<GoogleLogo />}
 				loading={starting}
+				disabled={offline}
+				title={offline ? "You’re offline" : undefined}
 				onClick={start}
 			>
 				Continue with Google
 			</Button>
-			<p className="text-sm text-kumo-subtle">
-				We get your name, email and picture from Google, and nothing else.{" "}
-				<PrivacyLink />
-			</p>
+			{offline && (
+				<p className="text-sm" role="status">
+					You’re offline. You can sign in once you’re connected again.
+				</p>
+			)}
 			<p className="text-sm text-kumo-subtle">
 				{invite
 					? `Your first draft is free, up to ${FREE_CLAIMS} claims. After that it’s ${formatPrice(FIRST_MONTH)} for the first month if you haven’t subscribed before, then ${PRICE}.`
 					: `Your first draft is free, up to ${FREE_CLAIMS} claims, with no card. After that it’s ${PRICE}.`}
+			</p>
+			<p className="text-sm text-kumo-subtle">
+				New here? The same button makes your account. We get your name, email
+				and picture from Google, and nothing else. <PrivacyLink />
 			</p>
 			{invite === null && (
 				<p className="text-sm text-kumo-subtle">
 					The invite you opened doesn’t work any more.
 				</p>
 			)}
-		</FrontDoor>
+		</OpenDoor>
 	);
 }
 

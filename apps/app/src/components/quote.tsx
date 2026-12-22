@@ -21,6 +21,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { type ReactNode, useState } from "react";
+import { useIsExample } from "../lib/access";
 import { attempt, copy, offerUndo } from "../lib/act";
 import { useRemoveQuote, useSetCaveat } from "../lib/optimistic";
 import { CardMaker } from "./card-maker";
@@ -62,7 +63,8 @@ export function Proof({
 	label?: string | undefined;
 	/** The one that decides it. */
 	lead?: boolean;
-	action: ReactNode;
+	/** What can be done with it. Without one it is only shown. */
+	action?: ReactNode;
 }) {
 	const { cite } = quote;
 	const host = cite.url && new URL(cite.url).hostname.replace(/^www\./, "");
@@ -88,7 +90,7 @@ export function Proof({
 					<span className="mr-auto">
 						<Standing quote={quote} />
 					</span>
-					<QuoteActions quote={quote} action={action} />
+					{action && <QuoteActions quote={quote} action={action} />}
 				</div>
 			</figcaption>
 		</figure>
@@ -168,6 +170,19 @@ function SourceLink({
 	className: string;
 	children: string;
 }) {
+	// The example's pages have no copy in the app, but they are on the web.
+	if (useIsExample()) {
+		return (
+			<a
+				href={quote.cite.url}
+				target="_blank"
+				rel="noreferrer"
+				className={`min-w-0 hover:underline ${className}`}
+			>
+				{children}
+			</a>
+		);
+	}
 	return (
 		<Link
 			to="/sources/$sourceId"
