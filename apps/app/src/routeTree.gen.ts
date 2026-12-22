@@ -16,6 +16,8 @@ import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as SaveRouteImport } from './routes/save'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SubscribeRouteImport } from './routes/subscribe'
+import { Route as LabsIndexRouteImport } from './routes/labs.index'
+import { Route as LabsPageRouteImport } from './routes/labs.$page'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as ScriptsIndexRouteImport } from './routes/scripts.index'
 import { Route as ScriptsScriptIdRouteImport } from './routes/scripts.$scriptId'
@@ -56,6 +58,16 @@ const SubscribeRoute = SubscribeRouteImport.update({
   path: '/subscribe',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LabsIndexRoute = LabsIndexRouteImport.update({
+  id: '/labs/',
+  path: '/labs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LabsPageRoute = LabsPageRouteImport.update({
+  id: '/labs/$page',
+  path: '/labs/$page',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RCodeRoute = RCodeRouteImport.update({
   id: '/r/$code',
   path: '/r/$code',
@@ -85,9 +97,11 @@ export interface FileRoutesByFullPath {
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
+  '/labs/$page': typeof LabsPageRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
+  '/labs/': typeof LabsIndexRoute
   '/scripts/': typeof ScriptsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -98,9 +112,11 @@ export interface FileRoutesByTo {
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
+  '/labs/$page': typeof LabsPageRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
+  '/labs': typeof LabsIndexRoute
   '/scripts': typeof ScriptsIndexRoute
 }
 export interface FileRoutesById {
@@ -112,9 +128,11 @@ export interface FileRoutesById {
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
+  '/labs/$page': typeof LabsPageRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
+  '/labs/': typeof LabsIndexRoute
   '/scripts/': typeof ScriptsIndexRoute
 }
 export interface FileRouteTypes {
@@ -127,9 +145,11 @@ export interface FileRouteTypes {
     | '/save'
     | '/settings'
     | '/subscribe'
+    | '/labs/$page'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
+    | '/labs/'
     | '/scripts/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -140,9 +160,11 @@ export interface FileRouteTypes {
     | '/save'
     | '/settings'
     | '/subscribe'
+    | '/labs/$page'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
+    | '/labs'
     | '/scripts'
   id:
     | '__root__'
@@ -153,9 +175,11 @@ export interface FileRouteTypes {
     | '/save'
     | '/settings'
     | '/subscribe'
+    | '/labs/$page'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
+    | '/labs/'
     | '/scripts/'
   fileRoutesById: FileRoutesById
 }
@@ -167,9 +191,11 @@ export interface RootRouteChildren {
   SaveRoute: typeof SaveRoute
   SettingsRoute: typeof SettingsRoute
   SubscribeRoute: typeof SubscribeRoute
+  LabsPageRoute: typeof LabsPageRoute
   RCodeRoute: typeof RCodeRoute
   ScriptsScriptIdRoute: typeof ScriptsScriptIdRoute
   SourcesSourceIdRoute: typeof SourcesSourceIdRoute
+  LabsIndexRoute: typeof LabsIndexRoute
   ScriptsIndexRoute: typeof ScriptsIndexRoute
 }
 
@@ -224,6 +250,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SubscribeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/labs/': {
+      id: '/labs/'
+      path: '/labs'
+      fullPath: '/labs/'
+      preLoaderRoute: typeof LabsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/labs/$page': {
+      id: '/labs/$page'
+      path: '/labs/$page'
+      fullPath: '/labs/$page'
+      preLoaderRoute: typeof LabsPageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/r/$code': {
       id: '/r/$code'
       path: '/r/$code'
@@ -263,9 +303,11 @@ const rootRouteChildren: RootRouteChildren = {
   SaveRoute: SaveRoute,
   SettingsRoute: SettingsRoute,
   SubscribeRoute: SubscribeRoute,
+  LabsPageRoute: LabsPageRoute,
   RCodeRoute: RCodeRoute,
   ScriptsScriptIdRoute: ScriptsScriptIdRoute,
   SourcesSourceIdRoute: SourcesSourceIdRoute,
+  LabsIndexRoute: LabsIndexRoute,
   ScriptsIndexRoute: ScriptsIndexRoute,
 }
 export const routeTree = rootRouteImport

@@ -111,6 +111,11 @@ function Privacy() {
 						links in your draft. Only searches about its claims go to a search
 						engine, never your draft or your files.
 					</p>
+					<p>
+						Labs is separate. What you type or upload there goes to Context.dev,
+						which answers it. We don’t save it with your account, but we can see
+						the requests in our log there.
+					</p>
 				</Section>
 
 				<Section title="Who processes it for us">
@@ -120,7 +125,8 @@ function Privacy() {
 						sign-in. Stripe handles payments. PayPal sends referral payouts.
 						Anthropic’s AI checks drafts, and may keep what it is sent for up to
 						30 days. Context.dev searches the web and opens the pages you save
-						or link to. They may process data outside your country.
+						or link to, and answers what you ask in Labs. They may process data
+						outside your country.
 					</p>
 				</Section>
 

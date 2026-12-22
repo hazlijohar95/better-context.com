@@ -7,6 +7,7 @@ import {
 	CLAIM_DAYS,
 	CLAIMS,
 	FREE_CLAIMS,
+	LAB_CREDITS,
 	PRICE,
 } from "@better-context/backend/lib/plan";
 import { Button } from "@cloudflare/kumo/components/button";
@@ -103,6 +104,7 @@ const INCLUDED = [
 	"Your own pages and PDFs searched first",
 	"Posts and articles with their sources, and source cards",
 	"Your quoted pages re-read every week",
+	`Labs: scrape, search and look things up, ${LAB_CREDITS} credits every ${CLAIM_DAYS} days`,
 ];
 
 function Paywall({ freeLeft }: { freeLeft: boolean }) {

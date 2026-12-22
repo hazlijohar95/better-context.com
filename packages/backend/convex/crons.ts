@@ -21,6 +21,12 @@ crons.interval(
 	internal.problems.sweep,
 	{},
 );
+crons.interval(
+	"delete files left in Labs",
+	{ hours: 24 },
+	internal.labs.sweep,
+	{},
+);
 crons.interval("empty the trash", { hours: 24 }, internal.trash.empty, {});
 crons.interval(
 	"release held commissions",

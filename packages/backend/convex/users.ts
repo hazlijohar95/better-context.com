@@ -76,7 +76,7 @@ export const currentId = internalQuery({
 });
 
 /**
- * Lets someone see and pay referrers, or stops them. Run by hand:
+ * Lets someone see and pay referrers and use all of Labs, or stops them. Run by hand:
  * `convex run users:setOwner '{"userId":"…","owner":true}'`
  */
 export const setOwner = internalMutation({

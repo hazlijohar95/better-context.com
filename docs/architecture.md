@@ -204,6 +204,37 @@ earns 30% of the friend's first six paid months, 15% of the next six and 5% afte
 `problems.ts` keeps one row per thing that broke, with a count. Both are on the owner's page. With
 email set up, the owner hears about each problem at most once a day.
 
+## Labs
+
+Context.dev’s API: all of it for the owner, and the tools that look things up for subscribers. The form and
+the result aren’t written per endpoint:
+
+```
+openapi.json ──labs-spec.ts──> endpoints.gen.ts ──> the form ──> labs.call ──> the result
+                               pages.ts (our words, and where a result leads)
+```
+
+- **One action** (`labs.call`) sends every request. It takes only endpoints in the catalogue, and an ID
+  only if it can't change the path. It never tries again by itself, because that could pay twice.
+- **Open to customers means its price is known.** `most.ts` has the most a request can cost, and an endpoint
+  that isn't there is the owner's alone. That much is set aside before it is sent, so requests at the same
+  time can't pass the limit, and what wasn't used is given back.
+- **Customers share one Context.dev account**, so saved logins, labels, rules and change tracking are
+  refused (`OURS`), and an answer has their credits in it instead of ours.
+- **Requests and results travel as text**, because Convex has rules for field names that JSON Schemas and
+  web pages don't follow. A result too large to return waits in storage for an hour.
+- **The form holds what was typed** (`lib/labs/draft.ts`) and `build` turns it into the request. `draftOf`
+  goes the other way, for links between pages and for JSON edited by hand.
+- **A result is shown by what it looks like** (`lib/labs/read.ts`): pictures, amounts over time, a table, or
+  a card for each thing. A new endpoint needs no code for that. `columns` in `pages.ts` picks a table's.
+- **Answers outlive the screen** (`lib/labs/visits.ts`), because they were paid for. Going back shows them
+  again, also when one arrived in the meantime. Free lists are asked for again each time.
+- **A page's HTML never runs.** The preview is an `iframe` with an empty `sandbox`, and Markdown goes through
+  micromark, which escapes tags.
+- **Pages about one thing** (`from` in `pages.ts`) open from the list it is in, and Labs doesn't list them.
+- **It asks first** before something that can't be undone or reaches further, such as an access policy,
+  which would also decide what checks can read.
+
 ## Proofs
 
 The rules above that must never break are proved in [`packages/backend/proofs`](../packages/backend/proofs),
