@@ -5,6 +5,7 @@ import type { Doc } from "./_generated/dataModel";
 import { env, internalQuery } from "./_generated/server";
 import { freeCheckOf } from "./lib/free";
 import { accessOf, fail, userAction, userQuery } from "./lib/functions";
+import { claimsLeft } from "./lib/limits";
 import { isInvited } from "./referrals";
 
 // One price and no free plan, only one free check; see lib/free.ts. Stripe's webhooks keep the subscription up to date
@@ -20,6 +21,9 @@ export const access = userQuery({
 			...access,
 			/** The check someone gets before they ever pay. */
 			free: access.state === "none" ? await freeCheckOf(ctx, ctx.userId) : null,
+			/** What a subscription still covers. */
+			claims:
+				access.state === "active" ? await claimsLeft(ctx, ctx.userId) : null,
 		};
 	},
 });

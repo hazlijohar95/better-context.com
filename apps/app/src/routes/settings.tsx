@@ -1,7 +1,7 @@
 import { api } from "@better-context/backend/api";
 import { formatDay } from "@better-context/backend/lib/cite";
 import { formatMoney } from "@better-context/backend/lib/commission";
-import { CLAIM_DAYS, CLAIMS, PRICE } from "@better-context/backend/lib/plan";
+import { PRICE } from "@better-context/backend/lib/plan";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { Input } from "@cloudflare/kumo/components/input";
@@ -10,6 +10,7 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
+import { ClaimsLeft } from "../components/claims-left";
 import { PrivacyLink } from "../components/front-door";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
@@ -125,10 +126,16 @@ function Subscription({ access }: { access: Access }) {
 							: `${PRICE}. Active.`
 					: "Ended. You can still read and export what you saved."}
 			</p>
+			{access.claims && (
+				<div className="w-full max-w-sm">
+					<ClaimsLeft />
+				</div>
+			)}
 			{active && (
 				<p className="text-sm text-kumo-subtle">
-					Up to {CLAIMS} claims checked every {CLAIM_DAYS} days. If you cancel,
-					you can still read and export what you saved.
+					A claim is one fact, number or quote in a draft. Checking a draft
+					again doesn’t count the lines already checked. If you cancel, you can
+					still read and export what you saved.
 				</p>
 			)}
 			<Button loading={opening} onClick={open}>

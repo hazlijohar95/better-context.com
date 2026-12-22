@@ -6,6 +6,7 @@ import { Table } from "@cloudflare/kumo/components/table";
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { DataTable, LoadingRows, OpenRow } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
@@ -16,6 +17,15 @@ import { attempt, offerUndo } from "../lib/act";
 import { useRemoveScript } from "../lib/optimistic";
 
 export const Route = createFileRoute("/scripts/")({ component: ScriptList });
+
+type Listed = FunctionReturnType<typeof api.scripts.list>[number];
+
+function progress({ check, finished }: Listed): string {
+	if (check === "spotting") return "Checking";
+	if (check === "failed") return "Didn’t finish";
+	if (finished) return "Finished";
+	return check ? "Checked" : "Not checked";
+}
 
 function ScriptList() {
 	const scripts = useQuery(api.scripts.list);
@@ -52,7 +62,10 @@ function ScriptList() {
 								<Table.Head className="hidden @3xl:table-cell">
 									Opening
 								</Table.Head>
-								<Table.Head className="w-32">Changed</Table.Head>
+								<Table.Head className="w-32">Check</Table.Head>
+								<Table.Head className="hidden w-32 @xl:table-cell">
+									Changed
+								</Table.Head>
 								<Table.Head className="w-14">
 									<span className="sr-only">Actions</span>
 								</Table.Head>
@@ -81,7 +94,12 @@ function ScriptList() {
 								<Table.Cell className="hidden truncate text-kumo-subtle @3xl:table-cell">
 									{script.opening}
 								</Table.Cell>
-								<Table.Cell className="truncate text-kumo-subtle">
+								<Table.Cell
+									className={`truncate ${script.checked ? "" : "text-kumo-subtle"}`}
+								>
+									{progress(script)}
+								</Table.Cell>
+								<Table.Cell className="hidden truncate text-kumo-subtle @xl:table-cell">
 									{formatDay(script.updatedAt)}
 								</Table.Cell>
 								<Table.Cell>

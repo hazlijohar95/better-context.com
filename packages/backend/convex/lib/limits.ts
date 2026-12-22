@@ -1,7 +1,7 @@
-import { DAY, RateLimiter } from "@convex-dev/rate-limiter";
+import { calculateRateLimit, DAY, RateLimiter } from "@convex-dev/rate-limiter";
 import { components } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { formatDay } from "./cite";
 import { fail } from "./functions";
 import { CLAIM_DAYS, CLAIMS } from "./plan";
@@ -18,6 +18,25 @@ export const limits = new RateLimiter(components.rateLimiter, {
 	event: { kind: "token bucket", rate: 100, period: DAY, capacity: 40 },
 	invite: { kind: "token bucket", rate: 50, period: DAY, capacity: 20 },
 });
+
+export type ClaimsLeft = {
+	left: number;
+	/** When there are `CLAIMS` again. Null while none are used. */
+	fullAt: number | null;
+};
+
+/** What a subscriber can still check. Reading it uses nothing. */
+export async function claimsLeft(
+	ctx: QueryCtx,
+	userId: Id<"users">,
+): Promise<ClaimsLeft> {
+	const stored = await limits.getValue(ctx, "claim", { key: userId });
+	const { value, ts } = calculateRateLimit(stored, stored.config);
+	return {
+		left: value,
+		fullAt: value < CLAIMS ? ts + CLAIM_DAYS * DAY : null,
+	};
+}
 
 export async function spend(
 	ctx: MutationCtx,
