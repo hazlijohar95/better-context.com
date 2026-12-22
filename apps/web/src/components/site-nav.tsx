@@ -1,3 +1,4 @@
+import { APP_URL } from "#/content/site";
 import { Wordmark } from "./logo";
 
 // Rooted, so they also work from /privacy.
@@ -33,10 +34,10 @@ export function SiteNav() {
 					))}
 				</ul>
 				<a
-					href="/#join"
+					href={APP_URL}
 					className="rounded-full bg-cta px-3 py-1 text-fine whitespace-nowrap text-white transition-colors hover:bg-cta-hover"
 				>
-					Join the waitlist
+					Check a draft
 				</a>
 			</nav>
 		</header>

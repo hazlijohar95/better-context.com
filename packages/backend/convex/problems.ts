@@ -145,7 +145,6 @@ export const tell = internalAction({
 					to,
 					subject: `Better Context: ${lines.length} ${lines.length === 1 ? "problem" : "problems"}`,
 					text: lines.join("\n\n"),
-					key: `problems-${at}-${to}`,
 				});
 				sent = true;
 			} catch (error) {

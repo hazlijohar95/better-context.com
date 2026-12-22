@@ -28,9 +28,8 @@ const app = defineApp({
 		/** Halves the first month for someone who came through a referral link. */
 		STRIPE_REFERRAL_COUPON_ID: v.string(),
 		/** Without it no email is sent; see lib/email.ts. */
-		RESEND_API_KEY: v.optional(v.string()),
-		/** "Name <address>" on a domain Resend has verified. */
-		EMAIL_FROM: v.optional(v.string()),
+		CLOUDFLARE_EMAIL_TOKEN: v.optional(v.string()),
+		CLOUDFLARE_ACCOUNT_ID: v.optional(v.string()),
 	},
 });
 

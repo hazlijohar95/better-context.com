@@ -1,33 +1,23 @@
-import { CONTACT_EMAIL } from "#/content/site";
+import { FREE_CLAIMS, PRICE } from "@better-context/backend/lib/plan";
+import { APP_URL, CONTACT_EMAIL } from "#/content/site";
 import { Wordmark } from "./logo";
 import { Reveal } from "./reveal";
-import { WaitlistForm } from "./waitlist-form";
 
 export function Closing() {
 	return (
-		<section
-			id="join"
-			className="scroll-mt-11 overflow-hidden bg-canvas pt-24 text-center md:pt-32"
-		>
+		<section className="overflow-hidden bg-canvas pt-24 text-center md:pt-32">
 			<Reveal className="px-6">
 				<h2 className="mx-auto text-[clamp(2.5rem,6.2vw,5.75rem)] leading-[1.04] font-semibold tracking-[-0.03em] text-balance">
-					Be first to try it.
+					Check your first draft.
 				</h2>
 				<p className="mt-5 text-intro text-ink-2 md:text-lede md:font-normal">
-					Coming soon. Your first draft is free.
+					Free, up to {FREE_CLAIMS} claims. No card. Then {PRICE}.
 				</p>
 				<div className="mt-9 flex justify-center">
-					<WaitlistForm id="join-email" />
-				</div>
-				<p className="mt-4 text-caption text-ink-2">
-					We’ll email you when it opens.{" "}
-					<a
-						href="/privacy"
-						className="text-(--color-link) underline underline-offset-2"
-					>
-						Privacy policy
+					<a href={APP_URL} className="pill pill-primary">
+						Check a draft free
 					</a>
-				</p>
+				</div>
 			</Reveal>
 			<Reveal delay={150}>
 				<img
@@ -47,9 +37,6 @@ export function Closing() {
 export function SiteFooter() {
 	return (
 		<footer className="bg-canvas-2 text-fine text-ink-2">
-			<p className="mx-auto max-w-[980px] px-6 pt-6">
-				Product shown in development. Features may change before release.
-			</p>
 			<div className="mx-auto flex max-w-[980px] flex-col gap-4 px-6 py-8 sm:flex-row sm:items-center sm:justify-between">
 				<Wordmark className="text-caption text-ink" />
 				<a

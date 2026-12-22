@@ -163,7 +163,6 @@ export const tell = internalAction({
 				await sendEmail({
 					to,
 					...goneEmail(gone, env.SITE_URL),
-					key: `gone-${notices[0]}-${notices.length}`,
 				});
 			} catch (error) {
 				// They stay, so tomorrow tries again.
