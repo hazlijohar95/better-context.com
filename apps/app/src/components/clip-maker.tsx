@@ -119,9 +119,7 @@ export function ClipMaker({
 													})
 												}
 											/>
-											<span className="line-clamp-2 font-serif">
-												{quote.text}
-											</span>
+											<span className="line-clamp-2">{quote.text}</span>
 										</label>
 									);
 								})}

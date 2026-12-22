@@ -16,13 +16,16 @@ import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { ClipboardText } from "@cloudflare/kumo/components/clipboard-text";
 import { Input } from "@cloudflare/kumo/components/input";
-import { Loader } from "@cloudflare/kumo/components/loader";
+import { SkeletonLine } from "@cloudflare/kumo/components/loader";
+import { Table } from "@cloudflare/kumo/components/table";
 import { ShareNetworkIcon, WarningIcon } from "@phosphor-icons/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
+import { DataTable, LoadingRows, ROW } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
+import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { Figures, Section } from "../components/section";
 import { attempt, toasts } from "../lib/act";
 
@@ -35,63 +38,61 @@ type Friend = FunctionReturnType<typeof api.referrals.friends>["page"][number];
 
 function Invite() {
 	const overview = useQuery(api.referrals.overview);
-	if (overview === undefined) {
-		return (
-			<div className="grid place-items-center py-24">
-				<Loader aria-label="Loading your invites" />
-			</div>
-		);
-	}
-	const { open, referrer } = overview;
 	return (
-		<div className="mx-auto flex max-w-2xl flex-col gap-10">
-			<PageTitle>Invite</PageTitle>
-			<div className="flex flex-col gap-3">
-				<h1 className="text-2xl font-semibold tracking-tight">
-					Invite friends, earn {TIERS[0].rate}%
-				</h1>
-				<p className="text-kumo-subtle">
-					Their first month is half price, {formatPrice(FIRST_MONTH)}. You get a
-					share of every payment they make, for as long as they subscribe.
+		<>
+			<PageTitle>Invite friends</PageTitle>
+			<TopBar>
+				<ScreenTitle>Invite friends</ScreenTitle>
+			</TopBar>
+			<Page>
+				{overview === undefined ? (
+					<LoadingRows label="Loading your invites" />
+				) : (
+					<Program {...overview} />
+				)}
+			</Page>
+		</>
+	);
+}
+
+function Program({
+	open,
+	referrer,
+}: FunctionReturnType<typeof api.referrals.overview>) {
+	return (
+		<div className="max-w-3xl px-6">
+			<Section title="Your link">
+				<p>
+					A friend’s first month is half price, {formatPrice(FIRST_MONTH)}. You
+					get a share of every payment they make, for as long as they subscribe.
 				</p>
-			</div>
-			{referrer && <YourLink referrer={referrer} open={open} />}
-			<Rates />
-			{referrer ? <Earnings referrer={referrer} /> : <Start open={open} />}
+				{referrer ? (
+					<YourLink referrer={referrer} open={open} />
+				) : (
+					<Start open={open} />
+				)}
+			</Section>
+			<Section title="Your share">
+				<Figures
+					items={TIERS.map(({ rate, through }, index) => ({
+						label:
+							through === null
+								? "After that, no end"
+								: `Months ${index === 0 ? 1 : (TIERS[index - 1]?.through ?? 0) + 1}–${through}`,
+						value: `${rate}%`,
+					}))}
+				/>
+				<p className="text-sm text-kumo-subtle">
+					A friend who stays a year earns you {formatMoney(earnedOver(12))},
+					then {formatMoney((PRICE * rateFor(13)) / 100)} a month.
+				</p>
+			</Section>
+			{referrer && <Earnings referrer={referrer} />}
 			{referrer && <Friends referrer={referrer} />}
 			{referrer && referrer.payouts.length > 0 && (
 				<Payouts payouts={referrer.payouts} />
 			)}
 			<Rules />
-		</div>
-	);
-}
-
-/** The rates, drawn to scale. */
-function Rates() {
-	return (
-		<div className="flex flex-col gap-4">
-			<ol className="grid grid-cols-3 gap-2">
-				{TIERS.map(({ rate, through }, index) => (
-					<li key={rate} className="flex flex-col justify-end gap-2">
-						<span className="text-xl font-semibold tabular-nums">{rate}%</span>
-						<span
-							aria-hidden
-							className="rounded-sm bg-marker"
-							style={{ height: rate * 2 }}
-						/>
-						<span className="text-sm text-kumo-subtle">
-							{through === null
-								? "After that, no end"
-								: `Months ${index === 0 ? 1 : (TIERS[index - 1]?.through ?? 0) + 1}–${through}`}
-						</span>
-					</li>
-				))}
-			</ol>
-			<p className="text-sm text-kumo-subtle">
-				A friend who stays a year earns you {formatMoney(earnedOver(12))}, then{" "}
-				{formatMoney((PRICE * rateFor(13)) / 100)} a month.
-			</p>
 		</div>
 	);
 }
@@ -110,7 +111,6 @@ function Start({ open }: { open: boolean }) {
 	return (
 		<div className="flex flex-col items-start gap-3">
 			<Button
-				size="lg"
 				variant="primary"
 				loading={busy}
 				onClick={async () => {
@@ -155,7 +155,7 @@ function YourLink({ referrer, open }: { referrer: Referrer; open: boolean }) {
 		text: "I use Better Context to keep what I read with its source. Your first month is half price:",
 	};
 	return (
-		<div className="flex flex-wrap items-center gap-2">
+		<div className="flex w-full flex-wrap items-center gap-2">
 			<ClipboardText
 				text={url.replace(/^https?:\/\//, "")}
 				textToCopy={url}
@@ -164,7 +164,6 @@ function YourLink({ referrer, open }: { referrer: Referrer; open: boolean }) {
 			/>
 			{typeof navigator.share === "function" && (
 				<Button
-					size="lg"
 					icon={ShareNetworkIcon}
 					onClick={() => {
 						navigator.share(share).catch((error: unknown) => {
@@ -271,7 +270,12 @@ function PayPal({ referrer }: { referrer: Referrer }) {
 						onChange={(event) => setTyped(event.target.value)}
 					/>
 				</div>
-				<Button type="submit" loading={busy} disabled={!changed || !value}>
+				<Button
+					type="submit"
+					loading={busy}
+					disabled={!changed || !value}
+					title={changed ? undefined : "Nothing has changed"}
+				>
 					Save
 				</Button>
 			</div>
@@ -288,7 +292,7 @@ function Friends({ referrer }: { referrer: Referrer }) {
 	return (
 		<Section title="Friends">
 			{friends.status === "LoadingFirstPage" ? (
-				<Loader aria-label="Loading your friends" />
+				<SkeletonLine className="w-48" />
 			) : friends.results.length === 0 ? (
 				<p className="text-kumo-subtle">
 					Nobody yet. A friend shows up here once they sign in with your link.
@@ -299,30 +303,35 @@ function Friends({ referrer }: { referrer: Referrer }) {
 						{referrer.joined} signed in, {referrer.subscribed} subscribed. We
 						don’t show who they are.
 					</p>
-					<ul className="w-full divide-y divide-kumo-hairline rounded-lg bg-kumo-base ring ring-kumo-hairline">
+					<DataTable
+						head={
+							<>
+								<Table.Head className="w-32">Joined</Table.Head>
+								<Table.Head>So far</Table.Head>
+								<Table.Head className="w-28 text-right">You earned</Table.Head>
+							</>
+						}
+					>
 						{friends.results.map((friend) => (
-							<li
-								key={friend._id}
-								className="flex items-center justify-between gap-4 p-4"
-							>
-								<div className="flex min-w-0 flex-col gap-1">
-									<span>Joined {formatDay(friend.joinedAt)}</span>
-									<span className="text-sm text-kumo-subtle">
+							<Table.Row key={friend._id} className={ROW}>
+								<Table.Cell>{formatDay(friend.joinedAt)}</Table.Cell>
+								<Table.Cell className="text-kumo-subtle">
+									<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
 										{progress(friend)}
+										{friend.state === "review" && (
+											<Badge variant="warning">Being checked</Badge>
+										)}
 									</span>
-								</div>
-								<div className="flex shrink-0 items-center gap-3">
-									<Standing friend={friend} />
-									<span className="font-medium tabular-nums">
-										{formatMoney(friend.earned)}
-									</span>
-								</div>
-							</li>
+								</Table.Cell>
+								<Table.Cell className="text-right tabular-nums">
+									{formatMoney(friend.earned)}
+								</Table.Cell>
+							</Table.Row>
 						))}
-					</ul>
+					</DataTable>
 					{friends.status !== "Exhausted" && (
 						<Button
-							className="self-center"
+							size="sm"
 							loading={friends.status === "LoadingMore"}
 							onClick={() => friends.loadMore(20)}
 						>
@@ -344,16 +353,6 @@ function progress({ state, access, paidMonths }: Friend): string {
 		: `${months}, then stopped`;
 }
 
-function Standing({ friend }: { friend: Friend }) {
-	if (friend.state === "review") {
-		return <Badge variant="warning">Being checked</Badge>;
-	}
-	if (friend.state === "active" && friend.access === "active") {
-		return <Badge variant="success">Subscribed</Badge>;
-	}
-	return null;
-}
-
 const PAYOUT = {
 	due: "Being sent",
 	paid: "Paid",
@@ -363,19 +362,27 @@ const PAYOUT = {
 function Payouts({ payouts }: { payouts: Referrer["payouts"] }) {
 	return (
 		<Section title="Payouts">
-			<ul className="w-full divide-y divide-kumo-hairline rounded-lg bg-kumo-base ring ring-kumo-hairline">
+			<DataTable
+				head={
+					<>
+						<Table.Head className="w-32">Date</Table.Head>
+						<Table.Head>Payout</Table.Head>
+						<Table.Head className="w-28 text-right">Amount</Table.Head>
+					</>
+				}
+			>
 				{payouts.map((payout) => (
-					<li key={payout._id} className="flex justify-between gap-4 p-4">
-						<span>
-							{PAYOUT[payout.state]}{" "}
-							<span className="text-kumo-subtle">{formatDay(payout.at)}</span>
-						</span>
-						<span className="font-medium tabular-nums">
+					<Table.Row key={payout._id} className={ROW}>
+						<Table.Cell>{formatDay(payout.at)}</Table.Cell>
+						<Table.Cell className="text-kumo-subtle">
+							{PAYOUT[payout.state]}
+						</Table.Cell>
+						<Table.Cell className="text-right tabular-nums">
 							{formatMoney(payout.amount)}
-						</span>
-					</li>
+						</Table.Cell>
+					</Table.Row>
 				))}
-			</ul>
+			</DataTable>
 		</Section>
 	);
 }

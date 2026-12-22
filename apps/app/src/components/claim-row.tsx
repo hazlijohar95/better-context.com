@@ -2,6 +2,7 @@ import { api } from "@better-context/backend/api";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Loader } from "@cloudflare/kumo/components/loader";
 import {
+	ArrowSquareOutIcon,
 	CheckCircleIcon,
 	CheckIcon,
 	FilmStripIcon,
@@ -12,11 +13,13 @@ import {
 } from "@phosphor-icons/react";
 import { useMutation } from "convex/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { NEEDS_PLAN, useCanWork } from "../lib/access";
-import { attempt, toasts } from "../lib/act";
+import { NEEDS_PLAN, useBlocked, useCanWork } from "../lib/access";
+import { attempt } from "../lib/act";
 import { type Claim, isWorking, type PlacedClaim } from "../lib/claims";
+import { useKeepQuote } from "../lib/optimistic";
 import { ClipMaker } from "./clip-maker";
-import { QuoteCard } from "./quote-card";
+import { QuoteItem } from "./quote";
+import { glide, ownPane } from "./screen";
 
 type Verdict = NonNullable<Claim["verdict"]>;
 
@@ -45,7 +48,7 @@ const ROLES = {
 	contradicts: "Goes against it",
 } as const;
 
-export function ClaimCard({
+export function ClaimRow({
 	placed: { claim, span, fixed },
 	open,
 	onOpen,
@@ -57,34 +60,34 @@ export function ClaimCard({
 	/** Swaps one wording for another in the script. */
 	replace: (from: string, to: string) => void;
 }) {
-	const card = useRef<HTMLLIElement>(null);
+	const row = useRef<HTMLLIElement>(null);
 	useEffect(() => {
-		// Only the panel moves. Scrolling the page would take the script away.
-		const panel = card.current?.closest("section");
-		if (open && card.current && panel) {
-			panel.scrollTo({ top: card.current.offsetTop - 12, behavior: "smooth" });
-		}
+		// Only the panel moves. Scrolling anything else would take the script away.
+		if (!open || !row.current) return;
+		ownPane(row.current)?.scrollTo({
+			top: row.current.offsetTop,
+			behavior: glide(),
+		});
 	}, [open]);
 
 	const working = isWorking(claim);
 	return (
-		<li
-			ref={card}
-			className={`scroll-m-20 rounded-lg bg-kumo-base ring ${open ? "ring-kumo-line" : "ring-kumo-hairline"}`}
-		>
+		<li ref={row} className="border-b border-kumo-hairline">
 			<button
 				type="button"
-				className="flex w-full flex-col gap-1.5 rounded-lg p-4 text-left hover:bg-kumo-tint"
+				className={`flex w-full flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-kumo-tint ${open ? "bg-kumo-tint" : ""}`}
 				aria-expanded={open}
 				onClick={onOpen}
 			>
 				<Heading claim={claim} edited={span === null} fixed={fixed} />
-				<span className="line-clamp-2 text-sm text-kumo-subtle">
+				<span
+					className={`text-sm text-kumo-subtle ${open ? "" : "line-clamp-2"}`}
+				>
 					{claim.text}
 				</span>
 			</button>
 			{open && !working && (
-				<div className="flex flex-col gap-4 px-4 pt-2 pb-4">
+				<div className="flex flex-col gap-4 px-4 pt-3 pb-5">
 					{claim.status === "failed" ? (
 						<Retry claim={claim} />
 					) : (
@@ -160,7 +163,7 @@ const STEPS: Record<Claim["status"], (pages?: number) => string> = {
 
 function Retry({ claim }: { claim: Claim }) {
 	const [busy, setBusy] = useState(false);
-	const canWork = useCanWork();
+	const blocked = useBlocked();
 	const retry = useMutation(api.checks.retry);
 	return (
 		<>
@@ -172,8 +175,8 @@ function Retry({ claim }: { claim: Claim }) {
 				className="self-start"
 				size="sm"
 				loading={busy}
-				disabled={!canWork}
-				title={canWork ? undefined : NEEDS_PLAN}
+				disabled={blocked !== null}
+				title={blocked ?? undefined}
 				onClick={async () => {
 					setBusy(true);
 					await attempt("We couldn’t try again", retry({ claimId: claim._id }));
@@ -201,13 +204,13 @@ function Finding({
 	const { suggestion } = claim;
 	return (
 		<>
-			<p className="text-base leading-relaxed">{claim.reason}</p>
+			<p>{claim.reason}</p>
 			{suggestion && !edited && (
-				<div className="flex flex-col gap-3 rounded-md bg-kumo-tint p-3">
+				<div className="flex flex-col gap-2 rounded-md p-3 ring ring-kumo-line">
 					<p className="text-sm text-kumo-subtle">
 						{fixed ? "Your script now says" : "Say it like this"}
 					</p>
-					<p className="text-base leading-relaxed">{suggestion}</p>
+					<p>{suggestion}</p>
 					{fixed ? (
 						<Button
 							size="sm"
@@ -228,8 +231,23 @@ function Finding({
 					)}
 				</div>
 			)}
+			{claim.verdict === "no_source" && !edited && !fixed && (
+				<div className="flex flex-col items-start gap-2 text-sm">
+					<p className="text-kumo-subtle">
+						Find a source yourself, say it as your own view, or cut the line.
+					</p>
+					<a
+						href={`https://www.google.com/search?q=${encodeURIComponent(claim.text)}`}
+						target="_blank"
+						rel="noreferrer"
+						className="flex items-center gap-1 text-kumo-link hover:underline"
+					>
+						Search Google for this line <ArrowSquareOutIcon />
+					</a>
+				</div>
+			)}
 			{claim.evidence.map((quote) => (
-				<QuoteCard
+				<QuoteItem
 					key={quote._id}
 					quote={quote}
 					label={ROLES[quote.role]}
@@ -239,6 +257,7 @@ function Finding({
 			))}
 			{claim.evidence.length > 1 && (
 				<Button
+					size="sm"
 					icon={FilmStripIcon}
 					className="self-start"
 					onClick={() => setClip(true)}
@@ -268,29 +287,25 @@ function byDate(evidence: Claim["evidence"]) {
 }
 
 function Keep({ quote }: { quote: Claim["evidence"][number] }) {
-	const keep = useMutation(api.quotes.keep);
+	const keep = useKeepQuote();
 	const canWork = useCanWork();
-	const [busy, setBusy] = useState(false);
 	if (quote.kept) {
-		return <span className="text-sm text-kumo-subtle">In your Library</span>;
+		return (
+			<span className="text-sm text-kumo-subtle" role="status">
+				Saved
+			</span>
+		);
 	}
 	return (
 		<Button
 			size="sm"
 			variant="ghost"
 			icon={PlusIcon}
-			loading={busy}
 			disabled={!canWork}
 			title={canWork ? undefined : NEEDS_PLAN}
-			onClick={async () => {
-				setBusy(true);
-				const done = await attempt(
-					"The quote wasn’t saved",
-					keep({ quoteId: quote._id }),
-				);
-				setBusy(false);
-				if (done !== undefined) toasts.add({ title: "Saved to your Library" });
-			}}
+			onClick={() =>
+				attempt("The quote wasn’t saved", keep({ quoteId: quote._id }))
+			}
 		>
 			Save to Library
 		</Button>

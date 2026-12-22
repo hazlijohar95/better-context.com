@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** A titled part of a page, with a line above it. */
+/** A titled part of a screen: its name on the left, or above without room. */
 export function Section({
 	title,
 	action,
@@ -11,12 +11,12 @@ export function Section({
 	children: ReactNode;
 }) {
 	return (
-		<section className="flex flex-col items-start gap-3 border-t border-kumo-hairline pt-6">
-			<div className="flex min-h-8 w-full flex-wrap items-center justify-between gap-3">
-				<h2 className="font-semibold">{title}</h2>
+		<section className="grid gap-x-8 gap-y-3 border-b border-kumo-hairline py-6 last:border-b-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]">
+			<div className="flex items-center justify-between gap-3 @2xl:flex-col @2xl:items-start @2xl:justify-start">
+				<h2 className="font-medium">{title}</h2>
 				{action}
 			</div>
-			{children}
+			<div className="flex min-w-0 flex-col items-start gap-3">{children}</div>
 		</section>
 	);
 }
@@ -28,11 +28,11 @@ export function Figures({
 	items: { label: string; value: string; note?: string }[];
 }) {
 	return (
-		<dl className="grid w-full grid-cols-1 gap-px overflow-hidden rounded-lg bg-kumo-hairline ring ring-kumo-hairline sm:auto-cols-fr sm:grid-flow-col">
+		<dl className="grid w-full grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-6 gap-y-4">
 			{items.map(({ label, value, note }) => (
-				<div key={label} className="flex flex-col gap-1 bg-kumo-base p-4">
+				<div key={label} className="flex flex-col gap-0.5">
 					<dt className="text-sm text-kumo-subtle">{label}</dt>
-					<dd className="text-2xl font-semibold tabular-nums">{value}</dd>
+					<dd className="text-lg font-semibold tabular-nums">{value}</dd>
 					{note && <dd className="text-sm text-kumo-subtle">{note}</dd>}
 				</div>
 			))}

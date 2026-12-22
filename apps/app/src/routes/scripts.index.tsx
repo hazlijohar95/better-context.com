@@ -1,114 +1,126 @@
 import { api } from "@better-context/backend/api";
+import type { Id } from "@better-context/backend/dataModel";
 import { formatDay } from "@better-context/backend/lib/cite";
 import { Button } from "@cloudflare/kumo/components/button";
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { Loader } from "@cloudflare/kumo/components/loader";
+import { Table } from "@cloudflare/kumo/components/table";
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
+import { DataTable, LoadingRows, OpenRow } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
-import { NEEDS_PLAN, useCanWork } from "../lib/access";
+import { Page, ScreenTitle, TopBar } from "../components/screen";
+import { useBlocked } from "../lib/access";
 import { attempt, offerUndo } from "../lib/act";
+import { useRemoveScript } from "../lib/optimistic";
 
 export const Route = createFileRoute("/scripts/")({ component: ScriptList });
 
 function ScriptList() {
 	const scripts = useQuery(api.scripts.list);
-	const remove = useMutation(api.scripts.remove).withOptimisticUpdate(
-		(store, { scriptId }) => {
-			const now = store.getQuery(api.scripts.list);
-			store.setQuery(
-				api.scripts.list,
-				{},
-				now?.filter((script) => script._id !== scriptId),
-			);
-		},
-	);
+	const remove = useRemoveScript();
 	const restore = useMutation(api.scripts.restore);
+	const navigate = useNavigate();
 
-	if (scripts === undefined) {
-		return (
-			<div className="grid place-items-center py-24">
-				<Loader aria-label="Loading your scripts" />
-			</div>
+	const removeOne = async (scriptId: Id<"scripts">) => {
+		const done = await attempt(
+			"The script wasn’t removed",
+			remove({ scriptId }),
 		);
-	}
+		if (done === undefined) return;
+		offerUndo("Script removed", () => {
+			void attempt("The script wasn’t restored", restore({ scriptId }));
+		});
+	};
+
 	return (
-		<div className="mx-auto flex max-w-3xl flex-col gap-6">
+		<>
 			<PageTitle>Scripts</PageTitle>
-			<div className="flex items-center justify-between">
-				<h1 className="text-lg font-semibold">Scripts</h1>
-				{scripts.length > 0 && <NewScript />}
-			</div>
-			{scripts.length === 0 ? (
-				<Empty
-					title="No scripts yet"
-					description="Paste one and every factual claim in it gets a source, or a warning."
-					contents={<NewScript />}
-				/>
-			) : (
-				<ul className="flex flex-col gap-2">
-					{scripts.map((script) => (
-						<li
-							key={script._id}
-							className="group relative flex items-center gap-3 rounded-lg bg-kumo-base p-4 ring ring-kumo-hairline hover:bg-kumo-tint"
-						>
-							<div className="flex min-w-0 flex-1 flex-col gap-1">
-								<Link
-									to="/scripts/$scriptId"
-									params={{ scriptId: script._id }}
-									className="truncate font-medium after:absolute after:inset-0"
-								>
-									{script.title}
-								</Link>
-								<p className="truncate text-sm text-kumo-subtle">
+			<TopBar actions={scripts?.length !== 0 && <NewScript />}>
+				<ScreenTitle>Scripts</ScreenTitle>
+			</TopBar>
+			<Page>
+				{scripts === undefined ? (
+					<LoadingRows label="Loading your scripts" />
+				) : scripts.length === 0 ? (
+					<div className="flex flex-col items-center gap-4 px-4 py-16 text-center">
+						<p className="text-kumo-subtle">
+							No scripts yet. Start one and paste your text to check its facts.
+						</p>
+						<NewScript />
+					</div>
+				) : (
+					<DataTable
+						head={
+							<>
+								<Table.Head>Script</Table.Head>
+								<Table.Head className="hidden @3xl:table-cell">
+									Opening
+								</Table.Head>
+								<Table.Head className="w-32">Changed</Table.Head>
+								<Table.Head className="w-14">
+									<span className="sr-only">Actions</span>
+								</Table.Head>
+							</>
+						}
+					>
+						{scripts.map((script) => (
+							<OpenRow
+								key={script._id}
+								open={() =>
+									navigate({
+										to: "/scripts/$scriptId",
+										params: { scriptId: script._id },
+									})
+								}
+							>
+								<Table.Cell>
+									<Link
+										to="/scripts/$scriptId"
+										params={{ scriptId: script._id }}
+										className="block truncate hover:underline"
+									>
+										{script.title}
+									</Link>
+								</Table.Cell>
+								<Table.Cell className="hidden truncate text-kumo-subtle @3xl:table-cell">
+									{script.opening}
+								</Table.Cell>
+								<Table.Cell className="truncate text-kumo-subtle">
 									{formatDay(script.updatedAt)}
-									{script.opening && ` · ${script.opening}`}
-								</p>
-							</div>
-							<Button
-								variant="ghost"
-								size="sm"
-								shape="square"
-								className="relative"
-								icon={TrashIcon}
-								aria-label={`Remove ${script.title}`}
-								onClick={async () => {
-									const scriptId = script._id;
-									const done = await attempt(
-										"The script wasn’t removed",
-										remove({ scriptId }),
-									);
-									if (done === undefined) return;
-									offerUndo("Script removed", () => {
-										void attempt(
-											"The script wasn’t restored",
-											restore({ scriptId }),
-										);
-									});
-								}}
-							/>
-						</li>
-					))}
-				</ul>
-			)}
-		</div>
+								</Table.Cell>
+								<Table.Cell>
+									<Button
+										variant="ghost"
+										size="sm"
+										shape="square"
+										icon={TrashIcon}
+										aria-label={`Remove ${script.title}`}
+										onClick={() => removeOne(script._id)}
+									/>
+								</Table.Cell>
+							</OpenRow>
+						))}
+					</DataTable>
+				)}
+			</Page>
+		</>
 	);
 }
 
 function NewScript() {
 	const create = useMutation(api.scripts.create);
-	const canWork = useCanWork();
+	const blocked = useBlocked();
 	const navigate = useNavigate();
 	const [busy, setBusy] = useState(false);
 	return (
 		<Button
+			size="sm"
 			variant="primary"
 			icon={PlusIcon}
 			loading={busy}
-			disabled={!canWork}
-			title={canWork ? undefined : NEEDS_PLAN}
+			disabled={blocked !== null}
+			title={blocked ?? undefined}
 			onClick={async () => {
 				setBusy(true);
 				const scriptId = await attempt(

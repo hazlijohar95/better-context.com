@@ -1,3 +1,5 @@
+import { CLAIM_DAYS, CLAIMS, PRICE } from "@better-context/backend/lib/plan";
+
 // Answers may only say what the page already shows or what has been decided.
 
 export const faq: readonly { question: string; answer: string }[] = [
@@ -23,6 +25,6 @@ export const faq: readonly { question: string; answer: string }[] = [
 	},
 	{
 		question: "How much does it cost?",
-		answer: "$18 a month.",
+		answer: `${PRICE}, with up to ${CLAIMS} claims checked every ${CLAIM_DAYS} days.`,
 	},
 ];

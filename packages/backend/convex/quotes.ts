@@ -2,9 +2,9 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { fail, mine, paidMutation, userMutation } from "./lib/functions";
+import { MAX_QUOTE } from "./lib/input";
 import { locate, type Span } from "./lib/locate";
 
-export const MAX_LENGTH = 2_000;
 const WEEK_MS = 7 * 86_400_000;
 
 /**
@@ -26,10 +26,10 @@ export async function quoteAt(
 	if (!inside || text.trim() === "") {
 		return fail("refused", "Select the words you want to quote.");
 	}
-	if (text.length > MAX_LENGTH) {
+	if (text.length > MAX_QUOTE) {
 		return fail(
 			"refused",
-			`A quote can be up to ${MAX_LENGTH.toLocaleString("en")} characters. Select less.`,
+			`A quote can be up to ${MAX_QUOTE.toLocaleString("en")} characters. Select less.`,
 		);
 	}
 	const existing = await ctx.db

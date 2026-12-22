@@ -4,10 +4,10 @@ import {
 	formatPrice,
 	PRICE,
 } from "@better-context/backend/lib/commission";
-import { Empty } from "@cloudflare/kumo/components/empty";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { PageTitle } from "../components/page-title";
+import { ScreenTitle, TopBar } from "../components/screen";
 
 const TITLE = "Your first month of Better Context is half price";
 const DESCRIPTION = `${formatPrice(FIRST_MONTH)} for the first month, then ${formatPrice(PRICE)} a month. Save what you read with its exact words, its source and its date.`;
@@ -38,19 +38,21 @@ function AlreadyIn() {
 	return (
 		<>
 			<PageTitle>Invite</PageTitle>
-			<Empty
-				title={mine ? "This is your own link" : "You’re already in"}
-				description={
-					mine
+			<TopBar>
+				<ScreenTitle>
+					{mine ? "This is your own link" : "You’re already in"}
+				</ScreenTitle>
+			</TopBar>
+			<div className="flex flex-col items-center gap-3 px-4 py-16 text-center">
+				<p className="max-w-sm text-kumo-subtle">
+					{mine
 						? "It works. Send it to someone who doesn’t use Better Context yet."
-						: "Invites are for people who haven’t subscribed before. You can invite friends with a link of your own."
-				}
-				contents={
-					<Link to="/invite" className="text-kumo-link underline">
-						{mine ? "See how it’s doing" : "Get your link"}
-					</Link>
-				}
-			/>
+						: "Invites are for people who haven’t subscribed before. You can invite friends with a link of your own."}
+				</p>
+				<Link to="/invite" className="text-kumo-link underline">
+					{mine ? "See how it’s doing" : "Get your link"}
+				</Link>
+			</div>
 		</>
 	);
 }

@@ -16,6 +16,7 @@ import {
 	type QueryCtx,
 	query,
 } from "../_generated/server";
+import { PRICE } from "./plan";
 
 // The only builders for public functions that touch user data. `userId` comes
 // from the session, never from an argument.
@@ -78,7 +79,7 @@ export async function requirePaid(
 ): Promise<void> {
 	const { state } = await accessOf(ctx, userId);
 	if (state !== "active") {
-		fail("unpaid", "Subscribe to save and check. It’s $18 a month.");
+		fail("unpaid", `Subscribe to save and check. It’s ${PRICE}.`);
 	}
 }
 

@@ -5,21 +5,35 @@ import { InputArea } from "@cloudflare/kumo/components/input";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import { NEEDS_PLAN, useCanWork } from "../lib/access";
+import { NEEDS_PLAN, useBlocked, useCanWork } from "../lib/access";
 import { attempt, toasts } from "../lib/act";
 
 /** The one place things come in. It says what it will do before you press. */
-export function AddBox({ first }: { first: boolean }) {
-	const [raw, setRaw] = useState("");
+export function AddBox({
+	raw,
+	setRaw,
+	example = false,
+	added,
+}: {
+	/** Held by the screen, so closing the box by accident loses nothing. */
+	raw: string;
+	setRaw: (raw: string) => void;
+	/** Offer something to try, for someone with nothing saved. */
+	example?: boolean;
+	/** Called once it is saved, just before its page opens. */
+	added?: () => void;
+}) {
 	const [busy, setBusy] = useState(false);
+	const blocked = useBlocked();
 	const canWork = useCanWork();
 	const navigate = useNavigate();
 	const save = useMutation(api.sources.save);
 	const create = useMutation(api.scripts.create);
 	const input = parseInput(raw);
 
-	async function submit() {
-		if (busy || !canWork) return;
+	async function submit(text = raw) {
+		if (busy || blocked) return;
+		const input = parseInput(text);
 		if (input.kind === "link") {
 			setBusy(true);
 			const saved = await attempt(
@@ -28,6 +42,8 @@ export function AddBox({ first }: { first: boolean }) {
 			);
 			setBusy(false);
 			if (!saved) return;
+			setRaw("");
+			added?.();
 			if (saved.already) toasts.add({ title: "You already saved this page" });
 			await navigate({
 				to: "/sources/$sourceId",
@@ -37,10 +53,12 @@ export function AddBox({ first }: { first: boolean }) {
 			setBusy(true);
 			const scriptId = await attempt(
 				"The script wasn’t saved",
-				create({ body: raw.trim() }),
+				create({ body: text.trim() }),
 			);
 			setBusy(false);
 			if (!scriptId) return;
+			setRaw("");
+			added?.();
 			await navigate({
 				to: "/scripts/$scriptId",
 				params: { scriptId },
@@ -58,26 +76,14 @@ export function AddBox({ first }: { first: boolean }) {
 				void submit();
 			}}
 		>
-			{first && (
-				<div className="flex flex-col gap-1.5 pt-6">
-					<h1 className="text-2xl font-semibold tracking-tight">
-						Start with something you’re about to publish
-					</h1>
-					<p className="text-kumo-subtle">
-						Paste a script to find a source for every fact in it, or a link to
-						save its exact words.
-					</p>
-				</div>
-			)}
 			{/* Its own error prop remounts the field, which moves the caret mid-word. */}
 			<InputArea
-				size="lg"
 				aria-label="A link or a script"
 				placeholder="Paste a link or a script"
 				className="w-full"
 				autoFocus
 				autoResize
-				minRows={first ? 4 : 1}
+				minRows={4}
 				maxRows={14}
 				value={raw}
 				disabled={!canWork}
@@ -98,9 +104,14 @@ export function AddBox({ first }: { first: boolean }) {
 				className="flex min-h-9 flex-wrap items-center gap-3"
 			>
 				{invalid && <p className="text-sm text-kumo-danger">{invalid}</p>}
-				{first && raw === "" && (
-					<Button type="button" onClick={() => setRaw(EXAMPLE)}>
-						Try an example
+				{example && raw === "" && (
+					<Button
+						loading={busy}
+						disabled={blocked !== null}
+						title={blocked ?? undefined}
+						onClick={() => submit(EXAMPLE)}
+					>
+						Check an example
 					</Button>
 				)}
 				{!canWork ? (
@@ -108,7 +119,13 @@ export function AddBox({ first }: { first: boolean }) {
 				) : (
 					(input.kind === "link" || input.kind === "script") && (
 						<>
-							<Button type="submit" variant="primary" loading={busy}>
+							<Button
+								type="submit"
+								variant="primary"
+								loading={busy}
+								disabled={blocked !== null}
+								title={blocked ?? undefined}
+							>
 								{input.kind === "link" ? "Save page" : "Check script"}
 							</Button>
 							<p className="text-sm text-kumo-subtle">{describe(input)}</p>

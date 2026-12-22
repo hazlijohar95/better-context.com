@@ -12,13 +12,13 @@ import {
 import { ask } from "./lib/ai";
 import { formatDate } from "./lib/cite";
 import { fail, mine, paidMutation } from "./lib/functions";
-import { MAX_SCRIPT, parseLink } from "./lib/input";
+import { MAX_QUOTE, MAX_SCRIPT, parseLink } from "./lib/input";
 import { limits, spend } from "./lib/limits";
 import { locate, locator } from "./lib/locate";
 import { excerpt } from "./lib/pageText";
 import { numbersComeFrom, type Role, settle } from "./lib/verdict";
-import { type Page, readPage, searchWeb } from "./lib/web";
-import { MAX_LENGTH, quoteAt } from "./quotes";
+import { BRIEF, type Page, readPage, searchWeb } from "./lib/web";
+import { quoteAt } from "./quotes";
 import { vBlock, vDate, vRole, vVerdict } from "./schema";
 import { keepVersion } from "./scripts";
 import { work } from "./work";
@@ -381,7 +381,7 @@ export const judge = internalAction({
 			pages: urls.length,
 		});
 		const readings = await Promise.allSettled(
-			urls.map((url) => readPage(url, DAY_MS)),
+			urls.map((url) => readPage(url, DAY_MS, [], BRIEF)),
 		);
 		const pages = readings.flatMap((r) =>
 			r.status === "fulfilled" && r.value.ok ? [r.value.page] : [],
@@ -490,7 +490,7 @@ function locateEvidence(
 		if (item.copies !== null && quoted.has(item.copies)) continue;
 		const find = locator(page.text);
 		const span = find(item.quote);
-		if (!span || span.end - span.start > MAX_LENGTH) continue;
+		if (!span || span.end - span.start > MAX_QUOTE) continue;
 		if (findings.some((f) => f.page === page && f.start === span.start)) {
 			continue;
 		}

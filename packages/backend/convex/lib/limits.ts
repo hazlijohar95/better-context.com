@@ -4,13 +4,14 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { formatDay } from "./cite";
 import { fail } from "./functions";
+import { CLAIM_DAYS, CLAIMS } from "./plan";
 
 // Every page read and claim costs money, and the price is flat. These sit well
 // above what one person does by hand and stop anything automated.
 export const limits = new RateLimiter(components.rateLimiter, {
 	readPage: { kind: "token bucket", rate: 200, period: DAY, capacity: 60 },
 	check: { kind: "token bucket", rate: 30, period: DAY, capacity: 10 },
-	claim: { kind: "fixed window", rate: 100, period: 30 * DAY },
+	claim: { kind: "fixed window", rate: CLAIMS, period: CLAIM_DAYS * DAY },
 	invite: { kind: "token bucket", rate: 50, period: DAY, capacity: 20 },
 });
 

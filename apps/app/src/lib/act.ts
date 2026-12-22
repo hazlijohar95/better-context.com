@@ -35,6 +35,10 @@ export async function attempt<T>(
 
 /** Says something was done and offers to take it back. */
 export function offerUndo(title: string, undo: () => void) {
+	// What had the focus went with it. Keyboards go on from here, not the top.
+	if (document.activeElement === document.body) {
+		document.getElementById("main")?.focus();
+	}
 	const id = toasts.add({
 		title,
 		timeout: 8_000,

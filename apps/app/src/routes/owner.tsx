@@ -4,14 +4,17 @@ import { formatMoney } from "@better-context/backend/lib/commission";
 import { Badge } from "@cloudflare/kumo/components/badge";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
-import { Loader } from "@cloudflare/kumo/components/loader";
+import { SkeletonLine } from "@cloudflare/kumo/components/loader";
+import { Table } from "@cloudflare/kumo/components/table";
 import { DownloadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
+import { DataTable, LoadingRows, ROW } from "../components/data-table";
 import { NotHere } from "../components/not-here";
 import { PageTitle } from "../components/page-title";
+import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { Figures, Section } from "../components/section";
 import { attempt, download, offerUndo, toasts } from "../lib/act";
 
@@ -26,9 +29,10 @@ function Owner() {
 
 function Waiting() {
 	return (
-		<div className="grid place-items-center py-24">
-			<Loader aria-label="Loading" />
-		</div>
+		<>
+			<TopBar>{null}</TopBar>
+			<LoadingRows label="Loading" />
+		</>
 	);
 }
 
@@ -42,39 +46,44 @@ function Referrals() {
 	const reviews = useQuery(api.owner.reviews);
 	if (!program || !payouts || !reviews) return <Waiting />;
 	return (
-		<div className="mx-auto flex max-w-4xl flex-col gap-10">
-			<PageTitle>Referrals</PageTitle>
-			<div className="flex flex-col gap-4">
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<h1 className="text-xl font-semibold">Referrals</h1>
-					<OpenSwitch open={program.open} />
+		<>
+			<PageTitle>Referral payouts</PageTitle>
+			<TopBar actions={<OpenSwitch open={program.open} />}>
+				<ScreenTitle>Referral payouts</ScreenTitle>
+			</TopBar>
+			<Page>
+				<div className="max-w-5xl px-6">
+					<Section title="Totals">
+						<Figures
+							items={[
+								{
+									label: "Owed",
+									value: formatMoney(
+										program.pending + program.ready + program.due,
+									),
+									note: `${formatMoney(program.pending)} on hold, ${formatMoney(program.ready)} ready`,
+								},
+								{
+									label: "To send now",
+									value: formatMoney(program.due),
+									note: count(payouts.length, "payout"),
+								},
+								{ label: "Paid so far", value: formatMoney(program.paid) },
+								{
+									label: "Friends subscribed",
+									value: program.subscribed.toLocaleString("en"),
+									note: `Of ${program.joined.toLocaleString("en")} who signed in, from ${count(program.referrers, "referrer")}`,
+								},
+							]}
+						/>
+						<Health program={program} />
+					</Section>
+					{reviews.length > 0 && <Reviews reviews={reviews} />}
+					<Due payouts={payouts} />
+					<Referrers />
 				</div>
-				<Health program={program} />
-				<Figures
-					items={[
-						{
-							label: "Owed",
-							value: formatMoney(program.pending + program.ready + program.due),
-							note: `${formatMoney(program.pending)} on hold, ${formatMoney(program.ready)} ready`,
-						},
-						{
-							label: "To send now",
-							value: formatMoney(program.due),
-							note: count(payouts.length, "payout"),
-						},
-						{ label: "Paid so far", value: formatMoney(program.paid) },
-						{
-							label: "Friends subscribed",
-							value: program.subscribed.toLocaleString("en"),
-							note: `Of ${program.joined.toLocaleString("en")} who signed in, from ${count(program.referrers, "referrer")}`,
-						},
-					]}
-				/>
-			</div>
-			{reviews.length > 0 && <Reviews reviews={reviews} />}
-			<Due payouts={payouts} />
-			<Referrers />
-		</div>
+			</Page>
+		</>
 	);
 }
 
@@ -144,11 +153,11 @@ function Reviews({ reviews }: { reviews: Review[] }) {
 				Their commissions are held until you answer. A shared card can be a
 				couple or a company. It can also be one person with two accounts.
 			</p>
-			<ul className="w-full divide-y divide-kumo-hairline rounded-lg bg-kumo-base ring ring-kumo-hairline">
+			<ul className="w-full divide-y divide-kumo-hairline">
 				{reviews.map((review) => (
 					<li
 						key={review._id}
-						className="flex flex-wrap items-center justify-between gap-4 p-4"
+						className="flex flex-wrap items-center justify-between gap-4 py-3 first:pt-0"
 					>
 						<div className="flex min-w-0 flex-col gap-1">
 							<span className="font-medium">
@@ -229,7 +238,7 @@ function Due({ payouts }: { payouts: Payout[] }) {
 					<p className="text-sm text-kumo-subtle">
 						Send each one from PayPal, then mark it here.
 					</p>
-					<ul className="w-full divide-y divide-kumo-hairline rounded-lg bg-kumo-base ring ring-kumo-hairline">
+					<ul className="w-full divide-y divide-kumo-hairline">
 						{payouts.map((payout) => (
 							<PayoutRow key={payout._id} payout={payout} />
 						))}
@@ -248,7 +257,7 @@ function PayoutRow({ payout }: { payout: Payout }) {
 	const payoutId = payout._id;
 	const amount = formatMoney(payout.amount);
 	return (
-		<li className="flex flex-wrap items-center justify-between gap-4 p-4">
+		<li className="flex flex-wrap items-center justify-between gap-4 py-3 first:pt-0">
 			<div className="flex min-w-0 flex-col gap-1">
 				<span className="flex items-center gap-2 font-medium">
 					{amount} to {payout.name}
@@ -328,46 +337,57 @@ function Referrers() {
 	return (
 		<Section title="Referrers">
 			{referrers.status === "LoadingFirstPage" ? (
-				<Loader aria-label="Loading referrers" />
+				<SkeletonLine className="w-48" />
 			) : referrers.results.length === 0 ? (
 				<p className="text-kumo-subtle">Nobody has made a link yet.</p>
 			) : (
-				<div className="w-full overflow-x-auto rounded-lg bg-kumo-base ring ring-kumo-hairline">
-					<table className="w-full text-left text-sm">
-						<thead className="text-kumo-subtle">
-							<tr className="border-b border-kumo-hairline *:px-4 *:py-3 *:font-normal">
-								<th>Referrer</th>
-								<th className="text-right">Signed in</th>
-								<th className="text-right">Subscribed</th>
-								<th className="text-right">Owed</th>
-								<th className="text-right">Paid</th>
-								<th>
-									<span className="sr-only">Actions</span>
-								</th>
-							</tr>
-						</thead>
-						<tbody className="divide-y divide-kumo-hairline">
+				<div className="w-full overflow-x-auto">
+					<div className="min-w-2xl">
+						<DataTable
+							head={
+								<>
+									<Table.Head>Referrer</Table.Head>
+									<Table.Head className="w-24 text-right">Signed in</Table.Head>
+									<Table.Head className="w-28 text-right">
+										Subscribed
+									</Table.Head>
+									<Table.Head className="w-28 text-right">Owed</Table.Head>
+									<Table.Head className="w-28 text-right">Paid</Table.Head>
+									<Table.Head className="w-28">
+										<span className="sr-only">Actions</span>
+									</Table.Head>
+								</>
+							}
+						>
 							{referrers.results.map((referrer) => {
 								const { pending, ready, due } = referrer;
 								const blocked = referrer.state === "blocked";
 								return (
-									<tr
+									<Table.Row
 										key={referrer._id}
-										className="*:px-4 *:py-3 *:tabular-nums"
+										className={`${ROW} tabular-nums`}
 									>
-										<td>
-											<span className="block font-medium">
+										<Table.Cell>
+											<span className="block truncate">
 												{referrer.name ?? referrer.email ?? "Deleted account"}
 											</span>
-											<span className="text-kumo-subtle">{referrer.code}</span>
-										</td>
-										<td className="text-right">{referrer.joined}</td>
-										<td className="text-right">{referrer.subscribed}</td>
-										<td className="text-right">
+											<span className="block truncate text-sm text-kumo-subtle">
+												{referrer.code}
+											</span>
+										</Table.Cell>
+										<Table.Cell className="text-right">
+											{referrer.joined}
+										</Table.Cell>
+										<Table.Cell className="text-right">
+											{referrer.subscribed}
+										</Table.Cell>
+										<Table.Cell className="text-right">
 											{formatMoney(pending + ready + due)}
-										</td>
-										<td className="text-right">{formatMoney(referrer.paid)}</td>
-										<td className="text-right">
+										</Table.Cell>
+										<Table.Cell className="text-right">
+											{formatMoney(referrer.paid)}
+										</Table.Cell>
+										<Table.Cell className="text-right">
 											{referrer.state === "left" ? (
 												<span className="text-kumo-subtle">Left</span>
 											) : (
@@ -388,18 +408,18 @@ function Referrers() {
 													{blocked ? "Unblock" : "Block"}
 												</Button>
 											)}
-										</td>
-									</tr>
+										</Table.Cell>
+									</Table.Row>
 								);
 							})}
-						</tbody>
-					</table>
+						</DataTable>
+					</div>
 				</div>
 			)}
 			{(referrers.status === "CanLoadMore" ||
 				referrers.status === "LoadingMore") && (
 				<Button
-					className="self-center"
+					size="sm"
 					loading={referrers.status === "LoadingMore"}
 					onClick={() => referrers.loadMore(25)}
 				>

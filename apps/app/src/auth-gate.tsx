@@ -2,8 +2,8 @@ import { api } from "@better-context/backend/api";
 import {
 	FIRST_MONTH,
 	formatPrice,
-	PRICE,
 } from "@better-context/backend/lib/commission";
+import { PRICE } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Loader } from "@cloudflare/kumo/components/loader";
@@ -14,8 +14,9 @@ import {
 } from "@convex-dev/auth/methods/google/react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { type ReactNode, useState } from "react";
-import { FrontDoor } from "./components/front-door";
+import { FrontDoor, PrivacyLink } from "./components/front-door";
 import { GoogleLogo } from "./google-logo";
+import { useNeverConnected } from "./lib/connection";
 import { currentInvite } from "./lib/invite";
 
 /**
@@ -30,10 +31,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
 }
 
 export function Waiting({ children }: { children?: ReactNode }) {
+	const stuck = useNeverConnected();
 	return (
 		<main className="grid min-h-dvh place-content-center justify-items-center gap-4 p-6 text-center">
 			<Loader aria-label="Loading" />
 			{children}
+			{stuck && (
+				<div role="status" className="flex flex-col items-center gap-3">
+					<p className="max-w-xs text-kumo-subtle">
+						We can’t reach Better Context. Check your connection. We’re still
+						trying.
+					</p>
+					<Button size="sm" onClick={() => window.location.reload()}>
+						Reload
+					</Button>
+				</div>
+			)}
 		</main>
 	);
 }
@@ -67,14 +80,18 @@ function SignIn() {
 		<FrontDoor
 			title={
 				invite
-					? `${invite.name ?? "A friend"} invited you. Your first month is half price.`
-					: "Every fact, back to its source."
+					? `${invite.name ?? "A friend"} invited you to Better Context`
+					: "Sign in to Better Context"
 			}
-			lede="Save what you read with its exact words, its source and its date. Then check your script against it."
 		>
+			{invite && (
+				<p>
+					Save what you read with its exact words, its source and its date. Then
+					check your script against it.
+				</p>
+			)}
 			{error && <Banner role="alert" variant="error" description={error} />}
 			<Button
-				size="lg"
 				className="w-full justify-center"
 				icon={<GoogleLogo />}
 				loading={starting}
@@ -83,9 +100,13 @@ function SignIn() {
 				Continue with Google
 			</Button>
 			<p className="text-sm text-kumo-subtle">
+				We get your name, email and picture from Google, and nothing else.{" "}
+				<PrivacyLink />
+			</p>
+			<p className="text-sm text-kumo-subtle">
 				{invite
-					? `${formatPrice(FIRST_MONTH)} for the first month, then ${formatPrice(PRICE)} a month if you haven’t subscribed before.`
-					: "$18 a month."}{" "}
+					? `${formatPrice(FIRST_MONTH)} for the first month if you haven’t subscribed before, then ${PRICE}.`
+					: `${PRICE}.`}{" "}
 				You see the price again before you pay.
 			</p>
 			{invite === null && (
