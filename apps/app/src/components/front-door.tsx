@@ -1,3 +1,4 @@
+import { Wordmark } from "@better-context/brand/logo";
 import type { ReactNode } from "react";
 
 /** The page before the app: subscribing. */
@@ -11,7 +12,8 @@ export function FrontDoor({
 	children: ReactNode;
 }) {
 	return (
-		<main className="grid min-h-dvh place-items-center bg-kumo-canvas p-4">
+		<main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-kumo-canvas p-4">
+			<Wordmark className="h-7" />
 			<div className="flex w-full max-w-sm flex-col gap-4 rounded-lg bg-kumo-base p-6 ring ring-kumo-hairline">
 				{picture}
 				<h1 className="text-lg font-semibold">{title}</h1>
@@ -37,7 +39,7 @@ export function OpenDoor({
 	return (
 		<main className="grid min-h-dvh bg-kumo-base lg:grid-cols-2">
 			<div className="flex flex-col px-6 py-6 lg:px-10">
-				<p className="font-semibold">Better Context</p>
+				<Wordmark className="h-7 self-start" />
 				<div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 py-12">
 					{picture}
 					<h1 className="text-2xl font-semibold tracking-tight text-balance">

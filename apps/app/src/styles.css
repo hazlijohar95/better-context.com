@@ -1,13 +1,7 @@
 @source "../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
 @import "@cloudflare/kumo/styles/tailwind";
 @import "tailwindcss";
-
-@theme {
-	/* Marks words in a text: what was quoted, the claim being looked at, and what
-	   a rewrite changes. A tint of the brand blue that nothing else uses, so it
-	   always means "these words". */
-	--color-marker: #cfe4fd;
-}
+@import "@better-context/brand/tokens.css";
 
 @layer base {
 	button:not(:disabled),
@@ -153,13 +147,26 @@
 	outline-offset: -2px;
 }
 
-/* Kumo's light colours for these leave text under 4.5:1. */
+/* Kumo's components in the brand's colours. What isn't here is Kumo's own.
+   Every text colour is at least 4.5:1, which some of Kumo's aren't. Kumo's
+   buttons start 15% lighter than brand and danger, so neither can be lighter. */
 [data-mode="light"] {
-	--text-color-kumo-placeholder: var(--text-color-kumo-subtle);
-	--text-color-kumo-warning: oklch(50% 0.125 57.5);
-	/* Under white button text, whose gradient starts 15% lighter than this. */
-	--color-kumo-brand: oklch(51.948% 0.2324 260);
-	--color-kumo-danger: oklch(50.5% 0.213 27.518);
+	--text-color-kumo-default: var(--color-ink);
+	--text-color-kumo-strong: var(--color-ink);
+	--text-color-kumo-subtle: var(--color-ink-2);
+	--text-color-kumo-placeholder: var(--color-ink-2);
+	--text-color-kumo-brand: var(--color-brand);
+	--text-color-kumo-link: var(--color-brand);
+	--text-color-kumo-info: var(--color-brand);
+	--text-color-kumo-success: var(--color-ok);
+	--text-color-kumo-warning: var(--color-caution);
+	--text-color-kumo-danger: var(--color-danger);
+	--color-kumo-canvas: var(--color-canvas-2);
+	--color-kumo-tint: var(--color-canvas-2);
+	--color-kumo-brand: var(--color-brand);
+	--color-kumo-brand-hover: var(--color-brand-hover);
+	--color-kumo-success: var(--color-ok);
+	--color-kumo-danger: var(--color-danger);
 }
 
 /* A finger needs 44px. A mouse doesn't, and gets the denser lists. */

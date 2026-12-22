@@ -7,6 +7,7 @@ pnpm monorepo.
 | `apps/web`         | Marketing site (better-context.com) | TanStack Start, Tailwind v4, Cloudflare Workers                                  | http://localhost:3100 |
 | `apps/app`         | Product app                         | TanStack Start, Kumo (`@cloudflare/kumo`), Convex client, Cloudflare Workers     | http://localhost:3101 |
 | `apps/extension`   | Chrome extension                    | Manifest V3, no build                                                            |                       |
+| `packages/brand`   | Colours, fonts, logo and icons      | Tailwind tokens, React. [Rules](packages/brand/README.md)                        |                       |
 | `packages/backend` | Backend                             | Convex; Claude checks claims, context.dev reads and searches pages, Stripe bills | http://127.0.0.1:3210 |
 
 How it fits together, and why: [docs/architecture.md](docs/architecture.md).

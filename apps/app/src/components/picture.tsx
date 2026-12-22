@@ -1,13 +1,13 @@
+import { COLORS } from "@better-context/brand/colors";
 import type { Icon, Palette } from "wobli";
 import { Sticker } from "wobli/react";
 
-/** The app's own colours, as hex because a canvas can't read our CSS variables. */
 const PALETTE: Partial<Palette> = {
-	main: "#005aeb",
-	deep: "#0b2747",
-	tint: "#cfe4fd",
-	gold: "#ffe232",
-	ink: "#0b2747",
+	main: COLORS.brand,
+	deep: COLORS.navy,
+	tint: COLORS.marker,
+	gold: COLORS.gold,
+	ink: COLORS.navy,
 };
 
 /**

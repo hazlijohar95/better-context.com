@@ -1,6 +1,6 @@
 import { FREE_CLAIMS, PRICE } from "@better-context/backend/lib/plan";
+import { Wordmark } from "@better-context/brand/logo";
 import { APP_URL, CONTACT_EMAIL } from "#/content/site";
-import { Wordmark } from "./logo";
 import { Reveal } from "./reveal";
 
 export function Closing() {
@@ -38,14 +38,14 @@ export function SiteFooter() {
 	return (
 		<footer className="bg-canvas-2 text-fine text-ink-2">
 			<div className="mx-auto flex max-w-[980px] flex-col gap-4 px-6 py-8 sm:flex-row sm:items-center sm:justify-between">
-				<Wordmark className="text-caption text-ink" />
+				<Wordmark className="h-[21px] self-start text-ink sm:self-auto" />
 				<a
 					href="https://context.dev"
 					target="_blank"
 					rel="noreferrer"
 					className="group inline-flex items-center gap-2.5 self-start rounded-full bg-canvas py-2 pr-4 pl-3.5 shadow-[0_0_0_1px_rgba(0,0,0,0.06)] transition-shadow hover:shadow-[0_0_0_1px_rgba(37,99,235,0.35),0_6px_16px_-6px_rgba(37,99,235,0.35)] sm:self-auto"
 				>
-					<span className="text-fine text-ink-3 transition-colors group-hover:text-ink-2">
+					<span className="text-fine text-ink-2 transition-colors group-hover:text-ink">
 						Powered by
 					</span>
 					<img

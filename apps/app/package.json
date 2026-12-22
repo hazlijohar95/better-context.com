@@ -16,6 +16,7 @@
 	},
 	"dependencies": {
 		"@better-context/backend": "workspace:*",
+		"@better-context/brand": "workspace:*",
 		"@cloudflare/kumo": "2.22.0",
 		"@convex-dev/auth": "2.1.0",
 		"@phosphor-icons/react": "2.1.10",

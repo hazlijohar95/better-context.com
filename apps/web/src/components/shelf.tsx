@@ -29,7 +29,7 @@ const FEATURES: readonly {
 		href: "#built",
 		title: "Quote it.",
 		detail: "Exactly as the page says it.",
-		ink: "text-[#0b2747]",
+		ink: "text-navy",
 	},
 	{
 		art: "write",
