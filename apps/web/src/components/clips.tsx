@@ -49,7 +49,7 @@ function Phone() {
 	return (
 		<figure
 			aria-label="Preview of a vertical evidence clip"
-			className="clip-phone relative h-[600px] w-[290px] rounded-[52px] bg-[#1d1d1f] p-[11px] shadow-[0_0_120px_-20px_rgba(255,226,50,0.22),0_0_0_1px_rgba(255,255,255,0.14),inset_0_0_0_1.5px_rgba(255,255,255,0.16)]"
+			className="clip-phone relative h-[600px] w-[290px] rounded-[52px] bg-[#1d1d1f] p-[11px] shadow-[0_0_120px_-20px_rgba(207,228,253,0.22),0_0_0_1px_rgba(255,255,255,0.14),inset_0_0_0_1.5px_rgba(255,255,255,0.16)]"
 		>
 			<div className="clip-screen relative h-full w-full overflow-hidden rounded-[42px] bg-graphite">
 				<div

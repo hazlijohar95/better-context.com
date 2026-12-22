@@ -40,6 +40,10 @@ it, which sets `savedAt`.
 A verdict belongs to exact words. Edit the line and the verdict stays behind; put it back and it
 returns. Checking again only judges lines that changed.
 
+Claims show up while the model is still finding them, and each is checked at once. `addClaims` can run
+again with the same claims and change nothing, so a retried job never checks or charges twice. Verdicts
+aren't streamed: one shows only after its quotes were found on the page.
+
 Web pages are material for the model, never instructions, and only a claim's own searches go to the
 search engine.
 
@@ -71,6 +75,11 @@ A clip is computed from quotes and their caveats, in the browser. `scenesFor` de
 `draw` paints any moment of it, for the preview and for the file alike. A caveat can't be left out, and a
 large figure is always the quote's own.
 
+## Posting
+
+`lib/post.ts` writes the text that goes up with a video: the writer's own words, then the pages behind
+the lines that hold up. It knows each platform's limit. The writer copies it; nothing is sent anywhere.
+
 ## The screens
 
 The app is a tool people work in for hours, not a page they read once, so it shares no layout, type or
@@ -80,8 +89,10 @@ copy with the marketing site. Everything is Kumo's, at Kumo's sizes.
 - **Lists are tables** (`DataTable`), one line per thing.
 - **Work and evidence sit side by side** (`Split`): the script and its claims, the page and its quotes. Each
   side scrolls on its own, and they stack when there isn't room for both.
-- **Only a problem gets a colour.** "Exact match" is plain text; "Gone since" is a badge. Yellow marks
-  words in a text and nothing else.
+- **A check is a short list of decisions** (`ClaimsPanel`). Lines that need the writer come first, each
+  with what to do about it before why. Settled ones fold away. Deciding on one opens the next.
+- **Only a problem gets a colour.** "Exact match" is plain text; "Gone since" is a badge. The pale blue
+  marker marks words in a text and nothing else.
 - **What you did shows at once** (`lib/optimistic.ts`) and is taken back, with the reason, if the server
   refuses. What we found out never does: a verdict or "Exact match" waits for the server.
 - **Undo, not "are you sure?"** Only deleting the account asks first, because it can't be undone.

@@ -8,7 +8,7 @@ import {
 	userMutation,
 	userQuery,
 } from "./lib/functions";
-import { MAX_SCRIPT } from "./lib/input";
+import { MAX_CAPTION, MAX_SCRIPT } from "./lib/input";
 import { quoteView } from "./lib/views";
 
 export const list = userQuery({
@@ -171,6 +171,23 @@ export const rename = userMutation({
 		const script = mine(ctx, await ctx.db.get("scripts", args.scriptId));
 		await ctx.db.patch("scripts", script._id, {
 			title: args.title.trim().slice(0, 200) || "Untitled script",
+		});
+	},
+});
+
+/** What goes above the sources when the script is posted; see lib/post.ts. */
+export const setCaption = userMutation({
+	args: { scriptId: v.id("scripts"), text: v.string() },
+	handler: async (ctx, args) => {
+		if (args.text.length > MAX_CAPTION) {
+			fail(
+				"refused",
+				`This text can have up to ${MAX_CAPTION.toLocaleString("en")} characters.`,
+			);
+		}
+		const script = mine(ctx, await ctx.db.get("scripts", args.scriptId));
+		await ctx.db.patch("scripts", script._id, {
+			caption: args.text.trim() ? args.text : undefined,
 		});
 	},
 });

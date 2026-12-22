@@ -25,34 +25,11 @@ import { useRemoveQuote, useSetCaveat } from "../lib/optimistic";
 import { ClipMaker } from "./clip-maker";
 import { DataTable, OpenRow } from "./data-table";
 
-/** A quote with everything that must stay beside it: source, date, caveat. */
-export function QuoteItem({
-	quote,
-	label,
-	showSource = false,
-	action,
-}: {
-	quote: QuoteView;
-	/** What the quote does for a claim. */
-	label?: string;
-	/** Name the page, where the page itself isn't on screen. */
-	showSource?: boolean;
-	/** Replaces the menu for quotes that aren't in the Library. */
-	action?: ReactNode;
-}) {
+/** A quote beside its page, with what must stay with it: date and caveat. */
+export function QuoteItem({ quote }: { quote: QuoteView }) {
 	const { cite } = quote;
 	return (
 		<article className="flex flex-col gap-2">
-			{(label || showSource) && (
-				<header className="flex items-baseline justify-between gap-3 text-sm">
-					{showSource && (
-						<SourceLink quote={quote} className="truncate font-medium">
-							{cite.publisher}
-						</SourceLink>
-					)}
-					{label && <span className="shrink-0 text-kumo-subtle">{label}</span>}
-				</header>
-			)}
 			<blockquote className="border-l-2 border-kumo-line pl-3 whitespace-pre-line">
 				“{cite.text}”
 			</blockquote>
@@ -61,10 +38,58 @@ export function QuoteItem({
 				<span>{when(cite)}</span>
 				<Standing quote={quote} />
 				<div className="ml-auto flex items-center">
-					<QuoteActions quote={quote} action={action} />
+					<QuoteActions quote={quote} />
 				</div>
 			</footer>
 		</article>
+	);
+}
+
+/**
+ * A quote as the proof for a verdict. The words come first and look like words
+ * from somewhere else; where they are from follows.
+ */
+export function Proof({
+	quote,
+	label,
+	lead = false,
+	action,
+}: {
+	quote: QuoteView;
+	/** What the quote does for the claim. */
+	label?: string | undefined;
+	/** The one that decides it. */
+	lead?: boolean;
+	action: ReactNode;
+}) {
+	const { cite } = quote;
+	const host = cite.url && new URL(cite.url).hostname.replace(/^www\./, "");
+	return (
+		<figure className="flex flex-col gap-2">
+			{label && <p className="text-sm text-kumo-subtle">{label}</p>}
+			<blockquote
+				className={`font-serif whitespace-pre-line text-pretty ${lead ? "text-xl leading-normal" : "text-base leading-relaxed"}`}
+			>
+				“{cite.text}”
+			</blockquote>
+			{/* A check's own caveat is the reason, which is already above. */}
+			{quote.caveat?.from !== "check" && <Caveat quote={quote} />}
+			<figcaption className="flex flex-col gap-1 text-sm text-kumo-subtle">
+				<div className="flex flex-wrap items-center gap-x-1.5">
+					<SourceLink quote={quote} className="font-semibold text-kumo-default">
+						{cite.publisher}
+					</SourceLink>
+					{host && host !== cite.publisher && <span>{host} ·</span>}
+					<span>{when(cite)}</span>
+				</div>
+				<div className="flex min-h-7 flex-wrap items-center gap-x-1">
+					<span className="mr-auto">
+						<Standing quote={quote} />
+					</span>
+					<QuoteActions quote={quote} action={action} />
+				</div>
+			</figcaption>
+		</figure>
 	);
 }
 
@@ -196,6 +221,7 @@ function QuoteActions({
 	action,
 }: {
 	quote: QuoteView;
+	/** Replaces the menu for quotes that aren't in the Library. */
 	action?: ReactNode;
 }) {
 	const [editing, setEditing] = useState(false);

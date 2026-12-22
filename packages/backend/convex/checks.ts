@@ -1,5 +1,5 @@
 import { vResultValidator, vWorkId } from "@convex-dev/workpool";
-import { type Infer, v } from "convex/values";
+import { type Infer, type ObjectType, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -9,10 +9,11 @@ import {
 	type MutationCtx,
 } from "./_generated/server";
 import { findClaims, findPages, judgeClaim, readPages } from "./lib/check";
-import { fail, mine, paidMutation } from "./lib/functions";
+import { fail, mine, paidMutation, userMutation } from "./lib/functions";
 import { MAX_SCRIPT, parseLink } from "./lib/input";
 import { limits, spend } from "./lib/limits";
 import { locate, locator } from "./lib/locate";
+import { hostOf } from "./lib/web";
 import { quoteAt } from "./quotes";
 import { vBlock, vDate, vRole, vVerdict } from "./schema";
 import { keepVersion } from "./scripts";
@@ -73,6 +74,16 @@ export const retry = paidMutation({
 	},
 });
 
+/** Leaves a line as it is despite its verdict, or takes that back. */
+export const keep = userMutation({
+	args: { claimId: v.id("claims"), kept: v.boolean() },
+	handler: async (ctx, args) => {
+		const claim = mine(ctx, await ctx.db.get("claims", args.claimId));
+		if (claim.status !== "done") return;
+		await ctx.db.patch("claims", claim._id, { kept: args.kept || undefined });
+	},
+});
+
 async function judgeLater(ctx: MutationCtx, claimId: Id<"claims">) {
 	await work.enqueueAction(
 		ctx,
@@ -106,7 +117,11 @@ export const spot = internalAction({
 			args,
 		);
 		if (body === null) return null;
-		const { claims } = await findClaims(body);
+		const { claims } = await findClaims(body, {
+			onFound: async (claims) => {
+				await ctx.runMutation(internal.checks.found, { ...args, claims });
+			},
+		});
 		return await ctx.runMutation(internal.checks.spotted, {
 			...args,
 			claims,
@@ -114,60 +129,98 @@ export const spot = internalAction({
 	},
 });
 
-export const spotted = internalMutation({
-	args: {
-		scriptId: v.id("scripts"),
-		run: v.number(),
-		claims: v.array(
-			v.object({ text: v.string(), queries: v.array(v.string()) }),
-		),
-	},
+const spottedArgs = {
+	scriptId: v.id("scripts"),
+	run: v.number(),
+	/** Every claim so far, not only the new ones. */
+	claims: v.array(v.object({ text: v.string(), queries: v.array(v.string()) })),
+};
+type SpottedArgs = ObjectType<typeof spottedArgs>;
+
+/** The script, while this is still the check it is waiting for. */
+async function spotting(
+	ctx: MutationCtx,
+	{ scriptId, run }: Pick<SpottedArgs, "scriptId" | "run">,
+) {
+	const script = await ctx.db.get("scripts", scriptId);
+	return script?.check?.run === run && script.check.state === "spotting"
+		? { ...script, check: script.check }
+		: null;
+}
+
+/**
+ * Starts checking the claims that aren't being checked yet, and drops what an
+ * earlier check left that no longer holds. Doing it again changes nothing, so it
+ * runs as claims come in and once more at the end. Returns how many didn't fit
+ * the allowance.
+ */
+async function addClaims(
+	ctx: MutationCtx,
+	script: Doc<"scripts">,
+	{ run, claims }: Pick<SpottedArgs, "run" | "claims">,
+): Promise<number> {
+	const find = locator(script.body);
+	const known = await ctx.db
+		.query("claims")
+		.withIndex("by_script", (q) => q.eq("scriptId", script._id))
+		.take(200);
+	const covered = new Set<string>();
+	for (const claim of known) {
+		// A verdict is about exact words, so it holds while they are still there.
+		const stands =
+			claim.run === run ||
+			(claim.status === "done" &&
+				(find(claim.text) !== null ||
+					(claim.suggestion !== undefined && find(claim.suggestion) !== null)));
+		if (stands) {
+			covered.add(claim.text);
+			if (claim.suggestion) covered.add(claim.suggestion);
+		} else {
+			await forgetClaim(ctx, claim._id);
+		}
+	}
+	let skipped = 0;
+	for (const { text, queries } of claims) {
+		// A sentence of an applied suggestion is covered by its claim.
+		if ([...covered].some((words) => locate(words, text))) continue;
+		covered.add(text);
+		const { ok } = await limits.limit(ctx, "claim", { key: script.userId });
+		if (!ok) {
+			skipped++;
+			continue;
+		}
+		const claimId = await ctx.db.insert("claims", {
+			userId: script.userId,
+			scriptId: script._id,
+			run,
+			text,
+			queries,
+			status: "waiting",
+		});
+		await judgeLater(ctx, claimId);
+	}
+	return skipped;
+}
+
+/** Some claims, while the rest are still being found. */
+export const found = internalMutation({
+	args: spottedArgs,
 	returns: v.null(),
 	handler: async (ctx, args) => {
-		const script = await ctx.db.get("scripts", args.scriptId);
-		if (script?.check?.run !== args.run || script.check.state !== "spotting") {
-			return null;
-		}
-		const find = locator(script.body);
-		const old = await ctx.db
-			.query("claims")
-			.withIndex("by_script", (q) => q.eq("scriptId", script._id))
-			.take(200);
-		// A verdict is about exact words, so it holds while they are still there.
-		const settled = new Set<string>();
-		for (const claim of old) {
-			const stands =
-				claim.status === "done" &&
-				(find(claim.text) !== null ||
-					(claim.suggestion !== undefined && find(claim.suggestion) !== null));
-			if (stands) {
-				settled.add(claim.text);
-				if (claim.suggestion) settled.add(claim.suggestion);
-			} else {
-				await forgetClaim(ctx, claim._id);
-			}
-		}
-		let skipped = 0;
-		for (const { text, queries } of args.claims) {
-			// A sentence of an applied suggestion is covered by its claim.
-			const covered = [...settled].some((known) => locate(known, text));
-			if (covered) continue;
-			settled.add(text);
-			const { ok } = await limits.limit(ctx, "claim", { key: script.userId });
-			if (!ok) {
-				skipped++;
-				continue;
-			}
-			const claimId = await ctx.db.insert("claims", {
-				userId: script.userId,
-				scriptId: script._id,
-				run: args.run,
-				text,
-				queries,
-				status: "waiting",
-			});
-			await judgeLater(ctx, claimId);
-		}
+		const script = await spotting(ctx, args);
+		if (script) await addClaims(ctx, script, args);
+		return null;
+	},
+});
+
+/** All of them. */
+export const spotted = internalMutation({
+	args: spottedArgs,
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const script = await spotting(ctx, args);
+		if (!script) return null;
+		const skipped = await addClaims(ctx, script, args);
 		await ctx.db.patch("scripts", script._id, {
 			check: {
 				run: args.run,
@@ -228,6 +281,7 @@ export const progress = internalMutation({
 			v.literal("comparing"),
 		),
 		pages: v.optional(v.number()),
+		sites: v.optional(v.array(v.string())),
 	},
 	returns: v.null(),
 	handler: async (ctx, { claimId, ...now }) => {
@@ -273,6 +327,7 @@ export const judge = internalAction({
 			claimId,
 			status: "reading",
 			pages: urls.length,
+			sites: [...new Set(urls.map(hostOf))],
 		});
 		const { pages, failed } = await readPages(urls);
 		if (pages.length === 0) {
@@ -289,6 +344,7 @@ export const judge = internalAction({
 			claimId,
 			status: "comparing",
 			pages: pages.length,
+			sites: [...new Set(pages.map(({ url }) => hostOf(url)))],
 		});
 		const { result } = await judgeClaim(claim, pages);
 		return await ctx.runMutation(internal.checks.judged, {
