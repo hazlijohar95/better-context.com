@@ -17,6 +17,9 @@ const app = defineApp({
 		ANTHROPIC_API_KEY: v.string(),
 		/** Needed only when the key isn't limited to one workspace. */
 		ANTHROPIC_WORKSPACE_ID: v.optional(v.string()),
+		/** Needed only to ask an OpenAI or DeepSeek model; see lib/ai.ts. */
+		OPENAI_API_KEY: v.optional(v.string()),
+		DEEPSEEK_API_KEY: v.optional(v.string()),
 		CONTEXT_DEV_API_KEY: v.string(),
 		STRIPE_SECRET_KEY: v.string(),
 		STRIPE_WEBHOOK_SECRET: v.string(),
