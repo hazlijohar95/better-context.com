@@ -52,6 +52,7 @@ describe("text can be read (WCAG AA, 4.5:1)", () => {
 		["brand-night", "night"],
 		["night-ink", "graphite"],
 		["night-ink-2", "graphite"],
+		["night-ink", "marker-night"],
 	];
 	it.each(pairs)("%s on %s", (text, on) => {
 		expect(contrast(text, on)).toBeGreaterThanOrEqual(4.5);

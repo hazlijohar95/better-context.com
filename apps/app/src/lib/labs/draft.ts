@@ -1,3 +1,4 @@
+import { isObject } from "@better-context/backend/lib/labs/answer";
 import { OPTIONS } from "@better-context/backend/lib/labs/endpoints.gen";
 import type {
 	Field,
@@ -19,9 +20,6 @@ export type Draft =
 	| { kind: "group"; fields: Record<string, Draft> }
 	| { kind: "variant"; pick: number; value: Draft }
 	| { kind: "items"; items: { id: number; value: Draft }[] };
-
-export const isObject = (value: Json | undefined): value is JsonObject =>
-	typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Up to this many choices are boxes to tick. More are written out. */
 const TICKABLE = 12;
@@ -66,6 +64,23 @@ export function variantOf(
 	return typeof draft === "object" && draft.kind === "variant"
 		? draft
 		: { pick: wanted ? 0 : null, value: undefined };
+}
+
+/** What still fits after picking another variant: a link stays the link. */
+export function carried(from: Shape | undefined, to: Shape, draft: Draft) {
+	if (from?.kind !== "group" || to.kind !== "group") return undefined;
+	const kinds = new Map(
+		from.fields.map(({ name, shape }) => [name, shape.kind]),
+	);
+	const kept = Object.entries(groupFields(draft)).filter(([name]) =>
+		to.fields.some(
+			({ name: other, shape }) =>
+				other === name && shape.kind === "text" && kinds.get(name) === "text",
+		),
+	);
+	return kept.length > 0
+		? ({ kind: "group", fields: Object.fromEntries(kept) } satisfies Draft)
+		: undefined;
 }
 
 /** Whether a field means anything with the outputs asked for so far. */
@@ -316,7 +331,7 @@ export function draftOf(shape: Shape, value: Json | undefined): Draft {
 function accepts(shape: Shape, value: Json): boolean {
 	switch (shape.kind) {
 		case "fixed":
-			return value === shape.value;
+			return same(value, shape.value);
 		case "flag":
 			return typeof value === "boolean";
 		case "number":
@@ -340,8 +355,10 @@ function accepts(shape: Shape, value: Json): boolean {
 				isObject(value) &&
 				shape.fields.every(({ name, shape: one, required }) => {
 					const given = value[name];
-					if (one.kind !== "fixed") return !required || given !== undefined;
-					return given === undefined ? !required : given === one.value;
+					if (given === undefined) return !required;
+					return one.kind === "fixed" || one.kind === "group"
+						? accepts(one, given)
+						: true;
 				}) &&
 				Object.keys(value).every((name) =>
 					shape.fields.some((field) => field.name === name),
@@ -381,6 +398,7 @@ const WORDS: Record<string, string> = {
 	mcc: "card category code",
 	nsfw: "for adults only",
 	opts: "options",
+	parsed: "result",
 	params: "options",
 };
 

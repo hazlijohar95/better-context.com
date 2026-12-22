@@ -8,6 +8,13 @@ import { Any } from "../src/components/labs/fields";
 import { Outcome } from "../src/components/labs/outcome";
 import { draftOf } from "../src/lib/labs/draft";
 
+vi.mock("convex/react", () => ({
+	useMutation: () => async () => {},
+	useConvexConnectionState: () => ({
+		isWebSocketConnected: true,
+		hasEverConnected: true,
+	}),
+}));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: ReactNode }) => children,
 }));
@@ -22,6 +29,8 @@ function show(slug: string, value: Json) {
 			page={page}
 			endpoint={endpoint}
 			answer={{ ok: true, ms: 1200, value }}
+			asked={{}}
+			about=""
 			owner={false}
 			more={undefined}
 			loadingMore={false}
@@ -81,8 +90,8 @@ test("anything at all can be shown", () => {
 });
 
 test("every form can be drawn, empty and with each request to try", () => {
-	for (const { slug, endpoint: name, tries = [] } of PAGES) {
-		const input = ENDPOINTS[name]?.input;
+	for (const { slug, endpoint: name, form, tries = [] } of PAGES) {
+		const input = form ?? ENDPOINTS[name]?.input;
 		if (!input) throw new Error(`No endpoint for ${slug}`);
 		for (const request of [undefined, ...tries.map((one) => one.input)]) {
 			renderToStaticMarkup(

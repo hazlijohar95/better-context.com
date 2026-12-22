@@ -10,6 +10,7 @@ export const COLORS = {
 	"brand-hover": "#004cc7",
 	"brand-night": "#2997ff",
 	marker: "#cfe4fd",
+	"marker-night": "#1d4274",
 	ok: "#187a3b",
 	"ok-bg": "#eefbf1",
 	caution: "#b25000",

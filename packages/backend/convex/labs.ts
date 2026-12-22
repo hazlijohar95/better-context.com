@@ -12,10 +12,13 @@ import {
 } from "./_generated/server";
 import { formatDay } from "./lib/cite";
 import { accessOf, fail, userAction, userMutation } from "./lib/functions";
+import { joined } from "./lib/labs/answer";
 import { ENDPOINTS } from "./lib/labs/endpoints.gen";
+import { aboutOf, isKept, withoutSecrets } from "./lib/labs/history";
 import { isOpen, mostOf, oursIn } from "./lib/labs/most";
+import { pageFor } from "./lib/labs/pages";
 import { split } from "./lib/labs/request";
-import { type Endpoint, MAX_FILE } from "./lib/labs/spec";
+import { type Endpoint, type Json, MAX_FILE } from "./lib/labs/spec";
 import { leftOf, limits, spend } from "./lib/limits";
 import { PRICE } from "./lib/plan";
 
@@ -91,6 +94,8 @@ const vAnswer = v.union(
 		/** Where the JSON is for an hour, when it is too large to return. */
 		url: v.optional(v.string()),
 		ms: v.number(),
+		/** Where it is in their history, when it is kept. */
+		runId: v.optional(v.id("labRuns")),
 	}),
 	v.object({
 		ok: v.literal(false),
@@ -173,13 +178,18 @@ export const call = userAction({
 		/** Every input in one JSON object, wherever each one goes. */
 		input: v.string(),
 		file: v.optional(v.id("_storage")),
+		/** The page of Labs it was asked on. Several can share an endpoint. */
+		page: v.optional(v.string()),
+		/** What the file is called. */
+		name: v.optional(v.string()),
+		/** The answer this one goes on from, which it is added to. */
+		adds: v.optional(v.id("labRuns")),
 	},
 	returns: vAnswer,
 	handler: async (ctx, args): Promise<Infer<typeof vAnswer>> => {
 		try {
-			const owner: boolean = await ctx.runQuery(internal.labs.isOwner, {
-				userId: ctx.userId,
-			});
+			const { owner, keeps }: { owner: boolean; keeps: boolean } =
+				await ctx.runQuery(internal.labs.asker, { userId: ctx.userId });
 			const endpoint =
 				Object.hasOwn(ENDPOINTS, args.endpoint) &&
 				(owner || isOpen(args.endpoint))
@@ -194,8 +204,20 @@ export const call = userAction({
 			if (file && file.size > MAX_FILE) {
 				return fail("refused", "That file is over 20 MB.");
 			}
-			if (owner)
-				return await answerOf(ctx, await send(endpoint, request, file));
+			const keep: Keep | null =
+				keeps && isKept(args.endpoint, input)
+					? {
+							userId: ctx.userId,
+							page: pageFor(args.endpoint, args.page)?.slug ?? "",
+							about: aboutOf(input, args.name),
+							input: JSON.stringify(withoutSecrets(input)),
+							adds: args.adds,
+						}
+					: null;
+			if (owner) {
+				const sent = await send(endpoint, request, file);
+				return await answerOf(ctx, sent, keep);
+			}
 
 			const ours = oursIn(input);
 			if (ours) return fail("refused", `“${ours}” can’t be used here.`);
@@ -221,7 +243,7 @@ export const call = userAction({
 			});
 			if (sent.ok) {
 				const json = forCustomer(sent.json, used, left);
-				return await answerOf(ctx, { ...sent, json });
+				return await answerOf(ctx, { ...sent, json, used }, keep);
 			}
 			if (sent.status === null) {
 				return await answerOf(ctx, {
@@ -250,20 +272,80 @@ export const call = userAction({
 async function answerOf(
 	ctx: ActionCtx,
 	sent: Sent,
+	keep: Keep | null = null,
 ): Promise<Infer<typeof vAnswer>> {
 	if (!sent.ok) {
 		const { status, code, message } = sent;
 		return { ok: false, status, code, message };
 	}
 	const { json, ms } = sent;
-	if (json.length <= MAX_INLINE) return { ok: true, json, ms };
-	const kept = await ctx.storage.store(
-		new Blob([json], { type: "application/json" }),
-	);
-	await ctx.scheduler.runAfter(HOUR_MS, internal.labs.forget, { file: kept });
-	const url = await ctx.storage.getUrl(kept);
+	const { runId, file } = keep ? await keepRun(ctx, keep, sent) : {};
+	const history = runId ? { runId } : {};
+	if (json.length <= MAX_INLINE) return { ok: true, json, ms, ...history };
+	const there =
+		file ??
+		(await ctx.storage.store(new Blob([json], { type: "application/json" })));
+	if (!file) {
+		await ctx.scheduler.runAfter(HOUR_MS, internal.labs.forget, {
+			file: there,
+		});
+	}
+	const url = await ctx.storage.getUrl(there);
 	if (!url) throw new Error("A result was stored but has no address");
-	return { ok: true, url, ms };
+	return { ok: true, url, ms, ...history };
+}
+
+type Keep = {
+	userId: Id<"users">;
+	page: string;
+	about: string;
+	input: string;
+	adds: Id<"labRuns"> | undefined;
+};
+
+/** Puts an answer in their history. It was paid for, so failing here only costs that. */
+async function keepRun(
+	ctx: ActionCtx,
+	{ adds, ...run }: Keep,
+	{ json, ms, used }: Extract<Sent, { ok: true }>,
+): Promise<{
+	runId?: Id<"labRuns">;
+	/** The answer by itself, when that is what was kept. */
+	file?: Id<"_storage">;
+}> {
+	const store = (text: string) =>
+		ctx.storage.store(new Blob([text], { type: "application/json" }));
+	const { userId } = run;
+	const credits = used === undefined ? {} : { credits: used };
+	try {
+		if (!adds) {
+			const file = await store(json);
+			const runId: Id<"labRuns"> | null = await ctx.runMutation(
+				internal.labRuns.add,
+				{ ...run, ...credits, file, ms },
+			);
+			return runId ? { runId, file } : {};
+		}
+		const before: Id<"_storage"> | null = await ctx.runQuery(
+			internal.labRuns.fileOf,
+			{ userId, runId: adds },
+		);
+		const earlier = before && (await ctx.storage.get(before));
+		if (!before || !earlier) return {};
+		const first: Json = JSON.parse(await earlier.text());
+		const file = await store(JSON.stringify(joined(first, JSON.parse(json))));
+		await ctx.runMutation(internal.labRuns.extend, {
+			userId,
+			runId: adds,
+			before,
+			file,
+			...credits,
+		});
+		return { runId: adds };
+	} catch (error) {
+		console.error("An answer from Labs wasn’t kept", error);
+		return {};
+	}
 }
 
 const ownerIs = async (ctx: Pick<QueryCtx, "db">, userId: Id<"users">) =>
@@ -276,10 +358,13 @@ async function requirePlan(ctx: MutationCtx, userId: Id<"users">) {
 	}
 }
 
-export const isOwner = internalQuery({
+export const asker = internalQuery({
 	args: { userId: v.id("users") },
-	returns: v.boolean(),
-	handler: (ctx, { userId }) => ownerIs(ctx, userId),
+	returns: v.object({ owner: v.boolean(), keeps: v.boolean() }),
+	handler: async (ctx, { userId }) => {
+		const user = await ctx.db.get("users", userId);
+		return { owner: user?.owner === true, keeps: !user?.noLabHistory };
+	},
 });
 
 /** Takes the most a request can cost, so two at once can't pass the limit. */
@@ -335,18 +420,37 @@ export const uploadUrl = userMutation({
 	},
 });
 
-/** Every day: files that were uploaded and never sent. Only Labs stores files. */
+const FILES_AT_ONCE = 500;
+
+/**
+ * Every day: files that were uploaded and never sent. Only Labs stores files,
+ * and the only ones that stay are the answers in someone's history.
+ */
 export const sweep = internalMutation({
-	args: {},
+	args: { after: v.optional(v.number()) },
 	returns: v.null(),
-	handler: async (ctx) => {
+	handler: async (ctx, { after = 0 }): Promise<null> => {
 		const old = await ctx.db.system
 			.query("_storage")
 			.withIndex("by_creation_time", (q) =>
-				q.lt("_creationTime", Date.now() - 24 * HOUR_MS),
+				q
+					.gt("_creationTime", after)
+					.lt("_creationTime", Date.now() - 24 * HOUR_MS),
 			)
-			.take(500);
-		for (const { _id } of old) await ctx.storage.delete(_id);
+			.take(FILES_AT_ONCE);
+		for (const { _id } of old) {
+			const run = await ctx.db
+				.query("labRuns")
+				.withIndex("by_file", (q) => q.eq("file", _id))
+				.first();
+			if (!run) await ctx.storage.delete(_id);
+		}
+		const last = old.at(-1);
+		if (last && old.length === FILES_AT_ONCE) {
+			await ctx.scheduler.runAfter(0, internal.labs.sweep, {
+				after: last._creationTime,
+			});
+		}
 		return null;
 	},
 });

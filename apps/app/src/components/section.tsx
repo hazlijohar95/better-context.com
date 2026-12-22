@@ -2,16 +2,22 @@ import type { ReactNode } from "react";
 
 /** A titled part of a screen: its name on the left, or above without room. */
 export function Section({
+	id,
 	title,
 	action,
 	children,
 }: {
+	/** For links to it. */
+	id?: string;
 	title: string;
 	action?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
-		<section className="grid gap-x-8 gap-y-3 border-b border-kumo-hairline py-6 last:border-b-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]">
+		<section
+			id={id}
+			className="grid gap-x-8 gap-y-3 border-b border-kumo-hairline py-6 last:border-b-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]"
+		>
 			<div className="flex items-center justify-between gap-3 @2xl:flex-col @2xl:items-start @2xl:justify-start">
 				<h2 className="font-medium">{title}</h2>
 				{action}

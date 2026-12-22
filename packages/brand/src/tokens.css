@@ -27,6 +27,7 @@
 	--color-brand-night: #2997ff;
 	/* The highlighter. It always means "these words". */
 	--color-marker: #cfe4fd;
+	--color-marker-night: #1d4274;
 
 	/* What a check found. */
 	--color-ok: #187a3b;

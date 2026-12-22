@@ -1,3 +1,4 @@
+import { joined } from "@better-context/backend/lib/labs/answer";
 import { ENDPOINTS } from "@better-context/backend/lib/labs/endpoints.gen";
 import { PAGES } from "@better-context/backend/lib/labs/pages";
 import type { Json } from "@better-context/backend/lib/labs/spec";
@@ -9,7 +10,6 @@ import {
 	cardOf,
 	columnsOf,
 	dateIn,
-	joined,
 	kindOf,
 	outputsOf,
 	picturesOf,
@@ -25,8 +25,8 @@ const endpoint = (name: string) => {
 };
 
 test("every request to try, and every start, fits its form", () => {
-	for (const { slug, endpoint: name, start, tries = [] } of PAGES) {
-		const { input } = endpoint(name);
+	for (const { slug, endpoint: name, form, start, tries = [] } of PAGES) {
+		const input = form ?? endpoint(name).input;
 		for (const { label, input: request } of tries) {
 			const { value, problems } = build(input, draftOf(input, request), true);
 			expect(problems, `${slug}: ${label}`).toEqual([]);

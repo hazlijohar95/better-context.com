@@ -33,7 +33,8 @@ The site has its own large type scale (`apps/web/src/styles.css`). The app uses 
 sizes, and `apps/app/src/styles.css` gives Kumo's colours our values. Use Kumo's names there
 (`text-kumo-subtle`), so its components and ours match.
 
-Only light colours exist. Dark mode would need a second set here and in the Kumo mapping.
+The app has a dark mode, and the site doesn't. It uses the `night` colours for text, links and the
+highlighter, and Kumo's own dark surfaces.
 
 ## Changing something
 

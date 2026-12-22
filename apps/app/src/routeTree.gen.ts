@@ -18,6 +18,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SubscribeRouteImport } from './routes/subscribe'
 import { Route as LabsIndexRouteImport } from './routes/labs.index'
 import { Route as LabsPageRouteImport } from './routes/labs.$page'
+import { Route as LabsHistoryRouteImport } from './routes/labs.history'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as ScriptsIndexRouteImport } from './routes/scripts.index'
 import { Route as ScriptsScriptIdRouteImport } from './routes/scripts.$scriptId'
@@ -68,6 +69,11 @@ const LabsPageRoute = LabsPageRouteImport.update({
   path: '/labs/$page',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LabsHistoryRoute = LabsHistoryRouteImport.update({
+  id: '/labs/history',
+  path: '/labs/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RCodeRoute = RCodeRouteImport.update({
   id: '/r/$code',
   path: '/r/$code',
@@ -98,6 +104,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
   '/labs/$page': typeof LabsPageRoute
+  '/labs/history': typeof LabsHistoryRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
@@ -113,6 +120,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
   '/labs/$page': typeof LabsPageRoute
+  '/labs/history': typeof LabsHistoryRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
@@ -129,6 +137,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
   '/labs/$page': typeof LabsPageRoute
+  '/labs/history': typeof LabsHistoryRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
@@ -146,6 +155,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscribe'
     | '/labs/$page'
+    | '/labs/history'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
@@ -161,6 +171,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscribe'
     | '/labs/$page'
+    | '/labs/history'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
@@ -176,6 +187,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/subscribe'
     | '/labs/$page'
+    | '/labs/history'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
@@ -192,6 +204,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SubscribeRoute: typeof SubscribeRoute
   LabsPageRoute: typeof LabsPageRoute
+  LabsHistoryRoute: typeof LabsHistoryRoute
   RCodeRoute: typeof RCodeRoute
   ScriptsScriptIdRoute: typeof ScriptsScriptIdRoute
   SourcesSourceIdRoute: typeof SourcesSourceIdRoute
@@ -264,6 +277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LabsPageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/labs/history': {
+      id: '/labs/history'
+      path: '/labs/history'
+      fullPath: '/labs/history'
+      preLoaderRoute: typeof LabsHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/r/$code': {
       id: '/r/$code'
       path: '/r/$code'
@@ -304,6 +324,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SubscribeRoute: SubscribeRoute,
   LabsPageRoute: LabsPageRoute,
+  LabsHistoryRoute: LabsHistoryRoute,
   RCodeRoute: RCodeRoute,
   ScriptsScriptIdRoute: ScriptsScriptIdRoute,
   SourcesSourceIdRoute: SourcesSourceIdRoute,

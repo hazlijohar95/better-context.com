@@ -67,7 +67,7 @@ export function LongText({
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: arrow keys scroll it only from inside
 					tabIndex={0}
 					aria-label={name}
-					className="max-h-[36rem] overflow-y-auto rounded-md bg-kumo-canvas p-4 text-sm [overflow-wrap:anywhere] ring ring-kumo-hairline"
+					className={`${kind === "plain" ? "max-h-60" : "max-h-[36rem]"} overflow-y-auto rounded-md bg-kumo-canvas p-4 text-sm [overflow-wrap:anywhere] ring ring-kumo-hairline`}
 				>
 					{isPreview ? (
 						<Markdown text={shown} />

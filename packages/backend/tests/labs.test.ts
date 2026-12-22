@@ -82,7 +82,8 @@ function fieldsOf(shape: Shape): Field[] {
 }
 
 test("every endpoint has one page, and every page an endpoint", () => {
-	expect(PAGES.map(({ endpoint }) => endpoint).sort()).toEqual(
+	const whole = PAGES.filter(({ form }) => !form);
+	expect(whole.map(({ endpoint }) => endpoint).sort()).toEqual(
 		Object.keys(ENDPOINTS).sort(),
 	);
 	expect(new Set(PAGES.map(({ slug }) => slug)).size).toBe(PAGES.length);
@@ -180,7 +181,7 @@ test("customers can’t reach what belongs to our whole account", async () => {
 
 test("open pages lead only to open pages, and hide our inputs", () => {
 	const open = PAGES.filter(({ endpoint }) => isOpen(endpoint));
-	expect(open).toHaveLength(16);
+	expect(open).toHaveLength(24);
 	const slugs = open.map(({ slug }) => slug);
 	for (const { slug, endpoint, tries = [], next = [], each = [] } of open) {
 		for (const { to } of [...next, ...each]) expect(slugs, slug).toContain(to);
@@ -429,15 +430,22 @@ test("a result too large to return is kept for an hour", async () => {
 	vi.useFakeTimers();
 	const { t, owner } = await setUp();
 	answer({ markdown: "x".repeat(5_000_001) });
-	const result = await owner.action(api.labs.call, {
-		endpoint: "POST /web/crawl",
-		input: '{"url":"https://example.com"}',
-	});
-	expect(result).toMatchObject({ ok: true, url: expect.any(String) });
-	const files = () => t.run((ctx) => ctx.db.system.query("_storage").collect());
-	expect(await files()).toHaveLength(1);
+	const crawl = () =>
+		owner.action(api.labs.call, {
+			endpoint: "POST /web/crawl",
+			input: '{"url":"https://example.com"}',
+		});
+	const large = { ok: true, url: expect.any(String) };
+	await owner.mutation(api.labRuns.setKept, { on: false });
+	expect(await crawl()).toMatchObject(large);
+	expect(await filesOf(t)).toHaveLength(1);
 	await t.finishAllScheduledFunctions(vi.runAllTimers);
-	expect(await files()).toHaveLength(0);
+	expect(await filesOf(t)).toHaveLength(0);
+	// The one in their history does for both.
+	await owner.mutation(api.labRuns.setKept, { on: true });
+	expect(await crawl()).toMatchObject(large);
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+	expect(await filesOf(t)).toHaveLength(1);
 	vi.useRealTimers();
 });
 
@@ -458,4 +466,189 @@ test("a request goes to the parts its endpoint has, and nowhere else", () => {
 			split(get("GET /monitors/{monitor_id}"), { monitor_id: id }),
 		).toEqual({ wrong: "monitor_id" });
 	}
+});
+
+const runs = async (who: Person, page?: string) =>
+	(
+		await who.query(api.labRuns.list, {
+			...(page ? { page } : {}),
+			paginationOpts: { numItems: 50, cursor: null },
+		})
+	).page;
+const filesOf = (t: Awaited<ReturnType<typeof setUp>>["t"]) =>
+	t.run((ctx) => ctx.db.system.query("_storage").collect());
+
+test("an answer is in the history of whoever paid for it, and nobody else’s", async () => {
+	const { t, customer, person } = await setUp();
+	answer({ results: [{ url: "https://a.example" }] }, 200, 1);
+	const result = await ask(customer, "POST /search", { query: "shorts" });
+	const [run] = await runs(customer);
+	expect(run).toMatchObject({ page: "search", about: "shorts", credits: 1 });
+	expect(result).toMatchObject({ ok: true, runId: run?._id });
+	if (!run) throw new Error("Nothing was kept");
+	const other = await person({ pays: true });
+	expect(await runs(other)).toEqual([]);
+	await expect(
+		other.query(api.labRuns.get, { runId: run._id }),
+	).rejects.toThrow("isn’t here any more");
+	await expect(
+		other.mutation(api.labRuns.remove, { runId: run._id }),
+	).rejects.toThrow("isn’t here any more");
+	const [file] = await t.run((ctx) => ctx.db.query("labRuns").collect());
+	const kept = await t.run(async (ctx) =>
+		(await ctx.storage.get(file?.file ?? ("" as never)))?.text(),
+	);
+	expect(JSON.parse(kept ?? "")).toEqual(
+		result.ok && JSON.parse(result.json ?? ""),
+	);
+});
+
+test("keeps no failures, nothing of our account, and no secrets", async () => {
+	const { owner, customer } = await setUp();
+	answer({ data: [] });
+	await ask(owner, "GET /org/logs", {});
+	await ask(owner, "POST /web/scrape", {
+		url: "https://a.example",
+		zdr: "enabled",
+	});
+	await ask(customer, "POST /utility/prefetch", {
+		type: "brand",
+		domain: "a.example",
+	});
+	answer({ message: "Broken" }, 500);
+	await ask(customer, "POST /web/scrape", { url: "https://a.example" });
+	expect([...(await runs(owner)), ...(await runs(customer))]).toEqual([]);
+
+	answer({ results: [] }, 200, 1);
+	await ask(customer, "POST /web/scrape", {
+		url: "https://a.example",
+		sharedParams: {
+			headers: { Cookie: "s3cret" },
+			customProxy: { host: "h", password: "s3cret" },
+			actions: [{ type: "perform", action: "Type s3cret and sign in" }],
+			country: "my",
+		},
+	});
+	const [run] = await runs(customer);
+	const { input } = await customer.query(api.labRuns.get, {
+		runId: run?._id ?? "",
+	});
+	expect(JSON.parse(input)).toEqual({
+		url: "https://a.example",
+		sharedParams: { country: "my" },
+	});
+});
+
+test("more of an answer joins what is already there", async () => {
+	const { t, customer } = await setUp();
+	answer({ results: [1, 2], next_cursor: "c" }, 200, 1);
+	const first = await ask(customer, "POST /news/search", { limit: 2 });
+	if (!first.ok || !first.runId) throw new Error("Nothing was kept");
+	answer({ results: [3] }, 200, 1);
+	await customer.action(api.labs.call, {
+		endpoint: "POST /news/search",
+		input: '{"limit":2,"cursor":"c"}',
+		adds: first.runId,
+	});
+	expect(await runs(customer)).toMatchObject([{ credits: 2 }]);
+	const files = await filesOf(t);
+	expect(files).toHaveLength(1);
+	const text = await t.run(async (ctx) =>
+		files[0] ? (await ctx.storage.get(files[0]._id))?.text() : "",
+	);
+	expect(JSON.parse(text ?? "").results).toEqual([1, 2, 3]);
+});
+
+test("history can be off, and then nothing is kept", async () => {
+	const { t, customer } = await setUp();
+	await customer.mutation(api.labRuns.setKept, { on: false });
+	answer({ results: [] }, 200, 1);
+	const result = await ask(customer, "POST /search", { query: "a" });
+	expect(result).not.toHaveProperty("runId");
+	expect(await runs(customer)).toEqual([]);
+	expect(await filesOf(t)).toEqual([]);
+});
+
+test("a ready-made page keeps its own name, and a made-up one doesn’t", async () => {
+	const { customer } = await setUp();
+	answer({ parsed: { requested: true } }, 200, 1);
+	const call = (page: string) =>
+		customer.action(api.labs.call, {
+			endpoint: "POST /web/scrape",
+			input: '{"url":"https://a.example"}',
+			page,
+		});
+	await call("tiktok");
+	await call("search");
+	expect((await runs(customer)).map(({ page }) => page)).toEqual([
+		"scrape",
+		"tiktok",
+	]);
+	expect(await runs(customer, "tiktok")).toHaveLength(1);
+});
+
+test("removing can be undone, clearing can’t, and answers go after a month", async () => {
+	const { t, customer } = await setUp();
+	answer({ results: [] }, 200, 1);
+	const ids = [];
+	for (const query of ["a", "b", "c"]) {
+		const result = await ask(customer, "POST /search", { query });
+		if (!result.ok || !result.runId) throw new Error("Nothing was kept");
+		ids.push(result.runId);
+	}
+	const [runId] = ids;
+	if (!runId) throw new Error("No runs");
+	await customer.mutation(api.labRuns.remove, { runId });
+	expect(await runs(customer)).toHaveLength(2);
+	await customer.mutation(api.labRuns.restore, { runId });
+	expect(await runs(customer)).toHaveLength(3);
+	await customer.mutation(api.labRuns.remove, { runId });
+
+	const DAY = 86_400_000;
+	const start = Date.now();
+	vi.useFakeTimers({ now: start + 2 * DAY, toFake: ["Date"] });
+	await t.mutation(internal.labs.sweep, {});
+	expect(await filesOf(t)).toHaveLength(3);
+	await t.mutation(internal.labRuns.expire, {});
+	expect(await filesOf(t)).toHaveLength(2);
+	vi.setSystemTime(start + 31 * DAY);
+	await t.mutation(internal.labRuns.expire, {});
+	expect(await filesOf(t)).toHaveLength(0);
+	await ask(customer, "POST /search", { query: "d" });
+	await customer.mutation(api.labRuns.clear, {});
+	expect(await runs(customer)).toEqual([]);
+	expect(await filesOf(t)).toEqual([]);
+	vi.useRealTimers();
+});
+
+test("an answer that arrives after the account is gone isn’t kept", async () => {
+	const { t, customer } = await setUp();
+	const user = await customer.query(api.users.current, {});
+	if (!user) throw new Error("No user");
+	const file = await t.run((ctx) => ctx.storage.store(new Blob(["{}"])));
+	await t.run((ctx) => ctx.db.delete("users", user._id));
+	const kept = await t.mutation(internal.labRuns.add, {
+		userId: user._id,
+		page: "search",
+		about: "a",
+		input: "{}",
+		file,
+		ms: 1,
+	});
+	expect(kept).toBeNull();
+	expect(await filesOf(t)).toEqual([]);
+});
+
+test("deleting an account deletes its answers from Labs", async () => {
+	const { t, customer } = await setUp();
+	answer({ results: [] }, 200, 1);
+	await ask(customer, "POST /search", { query: "a" });
+	const user = await customer.query(api.users.current, {});
+	if (!user) throw new Error("No user");
+	vi.useFakeTimers();
+	await t.mutation(internal.account.forgetData, { userId: user._id });
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+	vi.useRealTimers();
+	expect(await t.run((ctx) => ctx.db.query("labRuns").collect())).toEqual([]);
+	expect(await filesOf(t)).toEqual([]);
 });

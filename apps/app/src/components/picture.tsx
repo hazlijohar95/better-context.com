@@ -1,13 +1,22 @@
 import { COLORS } from "@better-context/brand/colors";
 import type { Icon, Palette } from "wobli";
 import { Sticker } from "wobli/react";
+import { useDark } from "../lib/theme";
 
-const PALETTE: Partial<Palette> = {
+const LIGHT: Partial<Palette> = {
 	main: COLORS.brand,
 	deep: COLORS.navy,
 	tint: COLORS.marker,
 	gold: COLORS.gold,
 	ink: COLORS.navy,
+};
+/** The same drawing on a dark page, where its lines have to be light. */
+const DARK: Partial<Palette> = {
+	main: COLORS["brand-night"],
+	deep: COLORS.navy,
+	tint: COLORS["marker-night"],
+	gold: COLORS.gold,
+	ink: COLORS.marker,
 };
 
 /**
@@ -25,6 +34,7 @@ export function Picture({
 	/** Keeps moving, while people wait. */
 	busy?: boolean;
 }) {
+	const dark = useDark();
 	return (
 		<div
 			aria-hidden="true"
@@ -33,7 +43,7 @@ export function Picture({
 			// keeps them off the words.
 			style={{ width: size, margin: size * -0.1, marginBottom: 0 }}
 		>
-			<Sticker icon={icon} palette={PALETTE} loop={busy} />
+			<Sticker icon={icon} palette={dark ? DARK : LIGHT} loop={busy} />
 		</div>
 	);
 }

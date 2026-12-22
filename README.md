@@ -154,6 +154,9 @@ its credits.
 - **Subscribers** get the tools in `lib/labs/most.ts`, up to `LAB_CREDITS` (`lib/plan.ts`) every 30 days.
 - **The owner** (see `users:setOwner` above) gets every endpoint, without a limit. Logs, monitors and
   batches belong to our whole Context.dev account, so customers never see them.
+- **Answers are kept** for `LAB_DAYS` in the history of whoever asked, unless they turn that off in Settings.
+- **Tools for one kind of link**, such as TikTok or reviews, are in `lib/labs/made.ts`. They use
+  [Context.dev's parsers](https://docs.context.dev/scrape/prebuilt-parsers), which `labs:sync` doesn't update.
 
 When Context.dev changes its API, read its OpenAPI file again:
 

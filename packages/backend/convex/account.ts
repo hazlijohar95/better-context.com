@@ -1,8 +1,10 @@
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { stripe } from "./billing";
-import { userAction } from "./lib/functions";
+import { forgetRuns } from "./labRuns";
+import { userAction, userQuery } from "./lib/functions";
 import { leave } from "./referrals";
 
 const TABLES = [
@@ -15,6 +17,28 @@ const TABLES = [
 	"quotes",
 	"sources",
 ] as const;
+
+/** Every draft in full, to take along. The Library is in `sources.list`. */
+export const drafts = userQuery({
+	args: { paginationOpts: paginationOptsValidator },
+	handler: async (ctx, args) => {
+		const result = await ctx.db
+			.query("scripts")
+			.withIndex("by_user", (q) =>
+				q.eq("userId", ctx.userId).eq("deletedAt", undefined),
+			)
+			.order("desc")
+			.paginate(args.paginationOpts);
+		return {
+			...result,
+			page: result.page.map(({ title, body, updatedAt }) => ({
+				title,
+				body,
+				updatedAt,
+			})),
+		};
+	},
+});
 
 /** Cancels the subscription now, then deletes everything. Can't be undone. */
 export const remove = userAction({
@@ -73,6 +97,10 @@ export const forgetData = internalMutation({
 			.take(8);
 		for (const { _id } of snapshots) await ctx.db.delete("snapshots", _id);
 		if (snapshots.length > 0) {
+			await again();
+			return null;
+		}
+		if ((await forgetRuns(ctx, userId)) > 0) {
 			await again();
 			return null;
 		}
