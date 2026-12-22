@@ -23,6 +23,6 @@ export const faq: readonly { question: string; answer: string }[] = [
 	},
 	{
 		question: "How much does it cost?",
-		answer: "$18.",
+		answer: "Better Context is a subscription. It costs $18.",
 	},
 ];
