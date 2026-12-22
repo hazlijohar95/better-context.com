@@ -3,9 +3,11 @@ import {
 	findClaims,
 	findPages,
 	finished,
+	gather,
 	judgeClaim,
 } from "../convex/lib/check";
-import type { Found, Page } from "../convex/lib/web";
+import { searchTerms } from "../convex/lib/pageText";
+import { type Found, type Page, readPage } from "../convex/lib/web";
 import { cases } from "../evals/claims";
 import { dollars, proofsFound, proofsQuoted } from "../evals/score";
 
@@ -29,6 +31,7 @@ vi.mock("../convex/lib/ai", () => ({
 vi.mock("../convex/lib/web", async (original) => ({
 	...(await original<typeof import("../convex/lib/web")>()),
 	searchWeb: async (query: string) => results.get(query) ?? [],
+	readPage: vi.fn(),
 }));
 beforeEach(() => {
 	answers.length = 0;
@@ -247,4 +250,83 @@ test("a quotation the model left out joins only at the end, once", async () => {
 		said,
 		"Two is 2.",
 	]);
+});
+
+const reads = (texts: Record<string, string>) =>
+	vi.mocked(readPage).mockImplementation(async (url) => {
+		const text = texts[url];
+		return text === undefined
+			? { ok: false, failure: "blocked" }
+			: { ok: true, page: { ...page(text), url } };
+	});
+
+test("one page is judged once, with every link that leads to it", async () => {
+	reads({ "https://a.com/r": "New text.", "https://b.com/n": "Near." });
+	const saved = (url: string, text: string, own?: true) => ({
+		...page(text),
+		url,
+		...(own ? { own } : {}),
+	});
+	const { pages, unread, unopened } = await gather(
+		{
+			...claim,
+			cited: ["https://a.com/r#one", "https://a.com/r#two", "https://c.com/p"],
+			given: ["https://closed.com/x"],
+			nearby: ["https://b.com/n", "https://a.com/r"],
+		},
+		[
+			saved("https://a.com/r", "Old text."),
+			saved("https://c.com/p", "Pasted.", true),
+			saved("", "My file.", true),
+		],
+	);
+	expect(pages.map(({ url, text, links }) => [url, text, links])).toEqual([
+		[
+			"https://a.com/r",
+			"New text.",
+			["https://a.com/r#one", "https://a.com/r#two"],
+		],
+		["https://c.com/p", "Pasted.", ["https://c.com/p"]],
+		["https://b.com/n", "Near.", undefined],
+		["", "My file.", undefined],
+	]);
+	expect(unread).toEqual([]);
+	expect(unopened).toEqual(["https://closed.com/x"]);
+});
+
+test("a link is called empty only when that is known", async () => {
+	const said = { text: "It grew 47% to 5 million.", queries: ["growth"] };
+	const source = page("It grew 47% to 5 million, they said.");
+	const says = async (text: string, ...more: object[]) => {
+		answers.push({
+			verdict: "supported",
+			reason: "",
+			suggestion: null,
+			evidence: [evidence("It grew 47% to 5 million"), ...more],
+		});
+		const linked = { ...page(text), links: ["https://l.com/x"] };
+		const { result } = await judgeClaim(said, [source, linked]);
+		return result.links[0]?.says;
+	};
+	expect(await says("About cats.")).toBe("silent");
+	// The model points to it, but not in its exact words.
+	expect(
+		await says("Up 47% then.", evidence("It was up 47%", { page: 2 })),
+	).toBe("unsure");
+	// Only an excerpt was read: the figure is somewhere, or it is nowhere.
+	const long = "Nothing to see. ".repeat(1_000);
+	expect(await says(`${long}47% more.`)).toBe("unsure");
+	expect(await says(long)).toBe("silent");
+});
+
+test("a search for a long line starts from what is telling in it", () => {
+	const terms = searchTerms(
+		"According to the survey that we ran with our own customers at the end of last year, among all of those who answered, invoices took 1,100 fewer hours",
+	).split(" ");
+	expect(terms[0]).toBe("1,100");
+	expect(terms).toContain("invoices");
+	expect(terms.flatMap((term) => term.split(",")).length).toBeLessThanOrEqual(
+		16,
+	);
+	expect(searchTerms("it is so")).toBe("it is so");
 });

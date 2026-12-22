@@ -1,6 +1,6 @@
 import type { LinkSays } from "./check";
 import type { Match } from "./draft";
-import { swap } from "./draft";
+import { readDraft, swap } from "./draft";
 import type { Role, Verdict } from "./verdict";
 
 // The ways a checked line can be put right in one press. The app offers them and
@@ -30,9 +30,22 @@ export function requoted(claim: Checked, line = claim.text): string | null {
 	return fixed === line ? null : fixed;
 }
 
+const urlsIn = (line: string) =>
+	new Set(readDraft(line).gaps.flatMap(({ urls }) => urls));
+
+/** The links that still stand behind the line once it reads `line`. */
+function linksOf(claim: Checked, line: string): Checked["links"] {
+	if (line === claim.text) return claim.links;
+	const [before, now] = [urlsIn(claim.text), urlsIn(line)];
+	// One that isn't in the line itself is in a list elsewhere, and stays.
+	return claim.links.filter(({ url }) => !before.has(url) || now.has(url));
+}
+
 /** Links that turned out not to say what the line says. */
-export const emptyLinks = (claim: Checked) =>
-	claim.links.filter(({ says }) => says === "silent" || says === "contradicts");
+export const emptyLinks = (claim: Checked, line = claim.text) =>
+	linksOf(claim, line).filter(
+		({ says }) => says === "silent" || says === "contradicts",
+	);
 
 /** The line with such links pointing to a page that does say it. */
 export function relinked(claim: Checked, line = claim.text): string | null {
@@ -42,9 +55,13 @@ export function relinked(claim: Checked, line = claim.text): string | null {
 	if (!better || claim.verdict === "contradicted") return null;
 	const url = better.replaceAll("(", "%28").replaceAll(")", "%29");
 	let fixed = line;
-	for (const link of emptyLinks(claim)) {
+	const empty = new Set(emptyLinks(claim).map((link) => link.url));
+	for (const { kind, urls, start, end } of readDraft(line).gaps.reverse()) {
+		const [old] = urls;
 		// A numbered source is in a list elsewhere, which other lines may use too.
-		fixed = fixed.replaceAll(link.url, url);
+		if (!old || kind === "mark" || !empty.has(old)) continue;
+		const link = line.slice(start, end).replace(old, () => url);
+		fixed = fixed.slice(0, start) + link + fixed.slice(end);
 	}
 	return fixed === line ? null : fixed;
 }
@@ -70,9 +87,7 @@ export function problemIn(claim: Checked, line: string): Problem | null {
 	return problemOf({
 		...claim,
 		quotations: claim.quotations.filter(({ said }) => line.includes(said)),
-		links: claim.links.filter(
-			({ url }) => !claim.text.includes(url) || line.includes(url),
-		),
+		links: linksOf(claim, line),
 	});
 }
 

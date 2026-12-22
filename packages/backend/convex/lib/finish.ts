@@ -1,5 +1,6 @@
 import { type Citable, formatDate } from "./cite";
 import { hasReferences, readDraft } from "./draft";
+import { parseLink } from "./input";
 import type { Span } from "./locate";
 
 // The draft on its way out, as a post or as an article. The words are the
@@ -33,29 +34,102 @@ export const privateSources = (backed: readonly Backed[]): number =>
 
 /** A link in brackets says where a line comes from. The list under it does too. */
 const BRACKETED =
-	/[ \t]*\((?:(?:source|via|see)s?:?[ \t]*)?\[[^\]\n]{1,80}\]\((?:[^\s()]|\([^\s()]*\))+\)\)/gi;
+	/[ \t]*\((?:(?:source|via|see)s?:?[ \t]*)?\[([^\]\n]{1,80})\]\(((?:[^\s()]|\([^\s()]*\))+)\)\)/gi;
 const LAST_HEADING =
 	/\n[ \t]*(?:#{1,6}[ \t]*)?[*_]{0,2}(?:sources|references|citations|footnotes|works cited)\b[*_: \t]*\s*$/i;
 
+const address = (url: string) => {
+	const link = parseLink(url);
+	return link.kind === "link" ? link.url : url;
+};
+
+/** `1. ` or `[1]: ` in front of a source the writer lists. */
+const NUMBER = /^[ \t]*(?:\[\^?\w+\]:?|\d+[.)])[ \t]+/;
+/** Where an address can go without leaving a hole in a sentence. */
+const APART = /(?:^|\n|[.!?"”’)])[ \t]*(?:[-*+][ \t]+)?$/;
+
+/**
+ * The words with their links written out. One to a page that `isListed` goes,
+ * because the list under the text has it; any other is the writer's to keep.
+ */
+function writtenOut(
+	markdown: string,
+	isListed: (url: string) => boolean,
+	/** Keeps an address out of reach of what is done to the words. */
+	hold: (url: string) => string,
+): { words: string; references: string[] } {
+	const text = markdown.replace(BRACKETED, (_, label: string, url: string) =>
+		isListed(url) ? "" : ` (${label}: ${url})`,
+	);
+	const references: string[] = [];
+	let words = "";
+	let at = 0;
+	for (const { start, end, kind, urls } of readDraft(text).gaps) {
+		words += text.slice(at, start);
+		at = Math.max(at, end);
+		const own = text.slice(start, end);
+		const [url] = urls;
+		if (kind === "close") {
+			const mail = own.match(/\(\s*<?mailto:([^\s?>)]+)/i)?.[1];
+			const to = url ?? mail;
+			if (!to || isListed(to)) continue;
+			// Its words can be the address already.
+			if (!words.endsWith(hold(to))) words += ` (${hold(to)})`;
+		} else if (kind === "bare") {
+			const shown = url ?? own;
+			if (!isListed(shown)) words += hold(shown);
+			else if (words.endsWith("(") && text.charAt(end) === ")") {
+				words = words.replace(/[ \t]*\($/, "");
+				at = end + 1;
+			} else if (!APART.test(words)) words += hold(shown);
+		} else if (kind === "mark") {
+			words = words.replace(/[ \t]+$/, "");
+		} else if (kind === "reference") {
+			const source = own.replace(NUMBER, "");
+			const found = readDraft(source).gaps.flatMap((gap) => gap.urls);
+			if (found.some(isListed)) continue;
+			references.push(writtenOut(source, isListed, hold).words.trim());
+		}
+	}
+	return { words: words + text.slice(at), references };
+}
+
 /** Plain text for places that show Markdown as asterisks. */
 export function asPost(text: string, backed: readonly Backed[]): string {
-	const words = readDraft(text.replace(BRACKETED, ""))
-		.plain.replace(LAST_HEADING, "")
-		.replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
-		.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-		.replace(/^([ \t]*)[*+-][ \t]+/gm, "$1• ")
-		.replace(/[ \t]+$/gm, "")
-		.replace(/\n{3,}/g, "\n\n")
-		.trim();
 	const sources = publicSources(backed);
-	if (sources.length === 0) return words;
+	const listed = new Set(sources.map(({ url }) => address(url)));
+	const held: string[] = [];
+	const written = writtenOut(
+		text,
+		(url) => listed.has(address(url)),
+		(url) => {
+			const known = held.indexOf(url);
+			return `\uE000${known < 0 ? held.push(url) - 1 : known}\uE001`;
+		},
+	);
+	const release = (words: string) =>
+		words.replace(/\uE000(\d+)\uE001/g, (_, n) => held[Number(n)] ?? "");
+	const words = release(
+		written.words
+			.replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+			.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+			.replace(/^([ \t]*)[*+-][ \t]+/gm, "$1• ")
+			.replace(/[ \t]+$/gm, "")
+			.replace(/^[ \t]*•(?:\n|$)/gm, "")
+			.replace(LAST_HEADING, "")
+			.replace(/\n{3,}/g, "\n\n")
+			.trim(),
+	);
 	const lines = sources.map((cite) => {
 		const about = cite.date
 			? `${cite.publisher}, ${formatDate(cite.date)}`
 			: cite.publisher;
 		return `${about}: ${cite.url}`;
 	});
-	return [words, "", "Sources:", ...lines].join("\n");
+	lines.push(...written.references.map(release));
+	return lines.length === 0
+		? words
+		: [words, "", "Sources:", ...lines].join("\n");
 }
 
 const inLabel = (text: string) =>

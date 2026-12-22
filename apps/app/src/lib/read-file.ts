@@ -18,12 +18,17 @@ export async function readFile(file: File): Promise<string> {
 }
 
 async function readPdf(data: ArrayBuffer): Promise<string> {
-	const [pdf, worker] = await Promise.all([
+	const [pdf, worker, { CharacterMaps }] = await Promise.all([
 		import("pdfjs-dist"),
 		import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+		import("./character-maps"),
 	]);
 	pdf.GlobalWorkerOptions.workerSrc = worker.default;
-	const loading = pdf.getDocument({ data });
+	const loading = pdf.getDocument({
+		data,
+		cMapPacked: true,
+		BinaryDataFactory: CharacterMaps,
+	});
 	try {
 		const document = await loading.promise;
 		const pages: string[] = [];

@@ -30,8 +30,67 @@ test("a post has no marks, no links in the words, and its sources once", () => {
 		{ span: at(text, "It hired"), cites: [report] },
 	]);
 	expect(post).toBe(
-		"Growth\n\nAcme grew 40%.\n• It hired twice as many people.\n\nSources:\nAcme, 1 Mar 2026: https://acme.com/report",
+		"Growth\n\nAcme grew 40%.\n• It hired twice as many (https://acme.com/jobs) people.\n\nSources:\nAcme, 1 Mar 2026: https://acme.com/report",
 	);
+});
+
+test("a post keeps every link its source list doesn't have", () => {
+	const backed = [{ span: { start: 0, end: 12 }, cites: [report] }];
+	for (const [text, words] of [
+		[
+			"Sign up at https://acme.com/join today. [Book a demo](https://acme.com/demo)",
+			"Sign up at https://acme.com/join today. Book a demo (https://acme.com/demo)",
+		],
+		["Mail [us](mailto:hi@acme.com).", "Mail us (hi@acme.com)."],
+		["It grew ([Blog](https://b.com/x)).", "It grew (Blog: https://b.com/x)."],
+		["See [https://b.com/x](https://b.com/x).", "See https://b.com/x."],
+		["Read https://b.com/__init__/a__b.", "Read https://b.com/__init__/a__b."],
+		// One it does have goes, unless the sentence needs it.
+		["It grew (https://acme.com/report).", "It grew."],
+		["It grew. https://acme.com/report#top", "It grew."],
+		[
+			"As https://acme.com/report shows, it grew.",
+			"As https://acme.com/report shows, it grew.",
+		],
+	]) {
+		expect(asPost(text ?? "", backed), text).toBe(
+			`${words}\n\nSources:\nAcme, 1 Mar 2026: https://acme.com/report`,
+		);
+	}
+});
+
+test("a post keeps the sources a writer lists that we don't", () => {
+	const text =
+		"It grew [1]. It hired [2].\n\n## Sources\n1. Acme https://acme.com/report\n2. [Jobs](https://acme.com/jobs)";
+	expect(
+		asPost(text, [{ span: at(text, "It grew [1]."), cites: [report] }]),
+	).toBe(
+		"It grew. It hired.\n\nSources:\nAcme, 1 Mar 2026: https://acme.com/report\nJobs (https://acme.com/jobs)",
+	);
+});
+
+test("a line that starts with brackets stays in the post", () => {
+	const text =
+		"Done:\n[x] Revenue grew 20% per https://a.com/x last year.\nEnd.";
+	expect(asPost(text, [])).toBe(text);
+});
+
+test("a new link replaces that link and no other", () => {
+	const text = "A [x](https://a.com/r) and [y](https://a.com/r/2024).";
+	const claim: Checked = {
+		text,
+		verdict: "supported",
+		links: [
+			{ url: "https://a.com/r", says: "silent" },
+			{ url: "https://a.com/r/2024", says: "backs" },
+		],
+		quotations: [],
+		evidence: [{ role: "supports", url: "https://b.com/$&z" }],
+	};
+	const [fixed = ""] = fixesOf(claim);
+	expect(fixed).toBe("A [x](https://b.com/$&z) and [y](https://a.com/r/2024).");
+	expect(problemIn(claim, text)).toBe("link");
+	expect(problemIn(claim, fixed)).toBeNull();
 });
 
 test("a writer's own file is never named in what they publish", () => {

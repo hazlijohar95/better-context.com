@@ -24,6 +24,15 @@ function target(href: string): string | null {
 	}
 }
 
+/** `-`, or the number an ordered list shows, which a [2] in the text may mean. */
+function bullet(item: Element): string {
+	const list = item.parentElement;
+	if (list?.tagName !== "OL") return "-";
+	const items = [...list.children].filter(({ tagName }) => tagName === "LI");
+	const first = Number(list.getAttribute("start") ?? 1);
+	return `${(Number.isInteger(first) ? first : 1) + items.indexOf(item)}.`;
+}
+
 function write(node: Node): string {
 	if (node.nodeType === Node.TEXT_NODE) {
 		return (node.textContent ?? "").replace(/[ \t\r\n]+/g, " ");
@@ -42,7 +51,10 @@ function write(node: Node): string {
 			return `[${label.replace(/[[\]\n]/g, " ").trim()}](${address})`;
 		});
 	}
-	if (node.tagName === "LI") return `\n- ${inside.trim()}`;
+	if (node.tagName === "LI") return `\n${bullet(node)} ${inside.trim()}`;
+	if (/^T[DH]$/.test(node.tagName) && node.nextElementSibling) {
+		return `${inside}\t`;
+	}
 	if (/^H[1-6]$/.test(node.tagName)) return `\n\n${inside.trim()}\n\n`;
 	if (node.tagName === "P") return `\n\n${inside}\n\n`;
 	return BLOCKS.has(node.tagName) ? `\n${inside}\n` : inside;
@@ -59,10 +71,19 @@ export function linkedText(html: string): string | null {
 		.trim();
 }
 
+/** What was copied, with its links, or null when plain text has all of it. */
+export function richText(copied: DataTransfer | null): string | null {
+	// An address copied with its page's title is still only an address.
+	if (/^https?:\/\/\S+$/.test(copied?.getData("text/plain").trim() ?? "")) {
+		return null;
+	}
+	const html = copied?.getData("text/html");
+	return html ? linkedText(html) : null;
+}
+
 /** For a text field: pastes links as links. Typing and ⌘Z work as ever. */
 export function pasteLinks(event: ClipboardEvent<HTMLTextAreaElement>) {
-	const html = event.clipboardData.getData("text/html");
-	const text = html && linkedText(html);
+	const text = richText(event.clipboardData);
 	if (!text) return;
 	event.preventDefault();
 	document.execCommand("insertText", false, text);

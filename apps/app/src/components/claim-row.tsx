@@ -275,11 +275,7 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 	const fix = open ? fixFor(placed) : undefined;
 	// A new link changes nothing a reader sees, so there is nothing to compare.
 	const rewrite = fix && fix.kind !== "link" ? fix.to : undefined;
-	const empty = open
-		? emptyLinks(facts).filter(
-				({ url }) => !facts.text.includes(url) || line.includes(url),
-			)
-		: [];
+	const empty = open ? emptyLinks(facts, line) : [];
 	return (
 		<>
 			{rewrite ? (
@@ -336,7 +332,23 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 			{claim.links
 				.filter(({ says }) => says === "unread")
 				.map(({ url }) => (
-					<Unread key={url} url={url} />
+					<Unread key={url} url={url}>
+						We couldn’t open your link to {host(url)}, so we don’t know what it
+						says.
+					</Unread>
+				))}
+			{claim.unopened?.map((url) => (
+				<Unread key={url} url={url}>
+					We couldn’t open the page you added on {host(url)}, so it wasn’t
+					compared.
+				</Unread>
+			))}
+			{claim.links
+				.filter(({ says }) => says === "unsure")
+				.map(({ url }) => (
+					<p key={url} className="text-kumo-subtle">
+						We couldn’t tell whether your link to {host(url)} says this.
+					</p>
 				))}
 			{open && standing === "no_source" && (
 				<a
@@ -358,15 +370,15 @@ const host = (url: string) =>
 const bare = (url: string) =>
 	url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#]*$/, "");
 
-/** A link we couldn't open says nothing, for or against. */
-function Unread({ url }: { url: string }) {
+/** A page we couldn't open says nothing, for or against. */
+function Unread({ url, children }: { url: string; children: ReactNode }) {
 	const save = useMutation(api.sources.save);
 	const navigate = useNavigate();
 	const blocked = useBlocked();
 	const [busy, setBusy] = useState(false);
 	return (
 		<p className="text-kumo-subtle">
-			We couldn’t open your link to {host(url)}, so we don’t know what it says.{" "}
+			{children}{" "}
 			<button
 				type="button"
 				className="underline disabled:no-underline"
@@ -463,7 +475,7 @@ function Choices({
 		);
 	}
 	if (doing === "adding") {
-		return <AddSource claim={claim} close={() => setDoing(null)} />;
+		return <AddSource claim={claim} line={line} close={() => setDoing(null)} />;
 	}
 	const better = facts.evidence.find((e) => e.role === "supports" && e.url);
 	const unsourced = standing === "no_source" || standing === "unquoted";
@@ -494,7 +506,16 @@ function Choices({
 }
 
 /** A page or a file that should settle the line. It is judged again with it. */
-function AddSource({ claim, close }: { claim: Claim; close: () => void }) {
+function AddSource({
+	claim,
+	line,
+	close,
+}: {
+	claim: Claim;
+	/** As it reads now, which is what gets judged. */
+	line: string;
+	close: () => void;
+}) {
 	const [url, setUrl] = useState("");
 	const [busy, setBusy] = useState(false);
 	const give = useMutation(api.checks.give);
@@ -509,7 +530,7 @@ function AddSource({ claim, close }: { claim: Claim; close: () => void }) {
 				setBusy(true);
 				const done = await attempt(
 					"The source wasn’t added",
-					give({ claimId: claim._id, source: { url } }),
+					give({ claimId: claim._id, line, source: { url } }),
 				);
 				setBusy(false);
 				if (done !== undefined) close();
@@ -543,7 +564,7 @@ function AddSource({ claim, close }: { claim: Claim; close: () => void }) {
 						if (!sourceId) return;
 						const done = await attempt(
 							"The file is in your Library, but the line wasn’t checked",
-							give({ claimId: claim._id, source: { sourceId } }),
+							give({ claimId: claim._id, line, source: { sourceId } }),
 						);
 						if (done !== undefined) close();
 					}}

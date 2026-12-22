@@ -14,8 +14,10 @@ import {
 	findClaims,
 	gather,
 	judgeClaim,
+	MAX_LINKS,
 	type Material,
 } from "./lib/check";
+import { readLine } from "./lib/draft";
 import { fixesOf } from "./lib/fixes";
 import { requireCheck, takeClaim } from "./lib/free";
 import {
@@ -30,7 +32,7 @@ import { MAX_SCRIPT, parseLink } from "./lib/input";
 import { shelve } from "./lib/library";
 import { spend } from "./lib/limits";
 import { locate, locator } from "./lib/locate";
-import { coverage } from "./lib/pageText";
+import { coverage, searchTerms } from "./lib/pageText";
 import { CLAIMS_AT_ONCE } from "./lib/plan";
 import { settle } from "./lib/verdict";
 import { checked, claimView } from "./lib/views";
@@ -108,13 +110,15 @@ export const retry = userMutation({
 export const give = paidMutation({
 	args: {
 		claimId: v.id("claims"),
+		/** The line as it reads now, when one of its fixes is in the draft. */
+		line: v.optional(v.string()),
 		source: v.union(
 			v.object({ url: v.string() }),
 			v.object({ sourceId: v.id("sources") }),
 		),
 	},
 	returns: v.null(),
-	handler: async (ctx, { claimId, source }) => {
+	handler: async (ctx, { claimId, line, source }) => {
 		const claim = mine(ctx, await ctx.db.get("claims", claimId));
 		if (claim.status !== "done" && claim.status !== "failed") {
 			fail("refused", "This line is still being checked.");
@@ -124,22 +128,41 @@ export const give = paidMutation({
 			"url" in source
 				? (await saveLink(ctx, source.url)).sourceId
 				: mine(ctx, await ctx.db.get("sources", source.sourceId))._id;
+		const now = line === undefined ? null : await reworded(ctx, claim, line);
+		const links = now ? now.links : claim.links;
 		await dropEvidence(ctx, claimId);
 		await ctx.db.patch("claims", claimId, {
+			...now,
 			given: [...new Set([sourceId, ...(claim.given ?? [])])].slice(0, 3),
 			status: "waiting",
 			verdict: undefined,
 			reason: undefined,
 			suggestion: undefined,
 			kept: undefined,
-			...(claim.links
-				? { links: claim.links.map(({ url }) => ({ url })) }
-				: {}),
+			unopened: undefined,
+			links: links?.map(({ url }) => ({ url })),
 		});
 		await judgeLater(ctx, claimId);
 		return null;
 	},
 });
+
+/** The claim as one of its fixes has it, or null if the line isn't one. */
+async function reworded(ctx: MutationCtx, claim: Doc<"claims">, line: string) {
+	const script = await ctx.db.get("scripts", claim.scriptId);
+	const fixes = fixesOf(checked(await claimView(ctx, claim)));
+	if (!script || line === claim.text || !fixes.includes(line)) return null;
+	const { plain, cited, quotations } = readLine(line, script.body);
+	return {
+		text: line,
+		plain: plain === line ? undefined : plain,
+		links:
+			cited.length > 0
+				? cited.slice(0, MAX_LINKS).map((url) => ({ url }))
+				: undefined,
+		quotations: quotations.length > 0 ? quotations : undefined,
+	};
+}
 
 /** Leaves a line as it is despite its verdict, or takes that back. */
 export const keep = userMutation({
@@ -388,7 +411,6 @@ export const claimToJudge = internalQuery({
 		const bring = (
 			source: Doc<"sources">,
 			{ _id, text, blocks, retrievedAt }: Doc<"snapshots">,
-			link?: string,
 		) => {
 			if (own.has(source._id)) return;
 			own.set(source._id, {
@@ -401,7 +423,6 @@ export const claimToJudge = internalQuery({
 				...(source.title ? { title: source.title } : {}),
 				...(source.date ? { date: source.date } : {}),
 				...(source.origin === "web" ? {} : { own: true }),
-				...(link ? { link } : {}),
 			});
 		};
 
@@ -427,13 +448,16 @@ export const claimToJudge = internalQuery({
 				.first();
 			if (source?.origin !== "pasted" || !source.snapshotId) continue;
 			const snapshot = await ctx.db.get("snapshots", source.snapshotId);
-			if (snapshot) bring(source, snapshot, url);
+			if (snapshot) bring(source, snapshot);
 		}
 		const room = own.size + MOST_OWN;
 		const found = await ctx.db
 			.query("snapshots")
 			.withSearchIndex("search_library", (q) =>
-				q.search("text", words).eq("userId", userId).eq("library", true),
+				q
+					.search("text", searchTerms(words))
+					.eq("userId", userId)
+					.eq("library", true),
 			)
 			.take(4);
 		for (const snapshot of found) {
@@ -449,7 +473,8 @@ export const claimToJudge = internalQuery({
 				queries,
 				...(quotations ? { quotations } : {}),
 				...(claim.links ? { cited: claim.links.map(({ url }) => url) } : {}),
-				nearby: [...toRead, ...(claim.nearby ?? [])],
+				given: toRead,
+				nearby: claim.nearby ?? [],
 			},
 			own: [...own.values()],
 		};
@@ -527,7 +552,7 @@ export const judge = internalAction({
 			claimId,
 			status: "searching",
 		});
-		const { pages, unread, failed } = await gather(claim, own, {
+		const { pages, unread, unopened, failed } = await gather(claim, own, {
 			onReading: async (urls) => {
 				await ctx.runMutation(internal.checks.progress, {
 					claimId,
@@ -548,6 +573,7 @@ export const judge = internalAction({
 				findings: [],
 				wordings: [],
 				links: closed,
+				unopened,
 			});
 		}
 		await ctx.runMutation(internal.checks.progress, {
@@ -575,6 +601,7 @@ export const judge = internalAction({
 				page: toStore(page),
 			})),
 			links: [...links, ...closed],
+			unopened,
 		});
 	},
 });
@@ -588,6 +615,7 @@ export const judged = internalMutation({
 		findings: v.array(vFinding),
 		wordings: v.array(vWording),
 		links: v.array(v.object({ url: v.string(), says: vLinkSays })),
+		unopened: v.optional(v.array(v.string())),
 	},
 	returns: v.null(),
 	handler: async (ctx, { claimId, findings, wordings, links, ...result }) => {

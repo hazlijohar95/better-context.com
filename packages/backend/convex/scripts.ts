@@ -258,8 +258,10 @@ export const keepSources = internalMutation({
 	handler: async (ctx, { quoteIds }): Promise<null> => {
 		for (const quoteId of quoteIds.slice(0, 5)) {
 			const quote = await ctx.db.get("quotes", quoteId);
+			const source = quote && (await ctx.db.get("sources", quote.sourceId));
 			// Taken out of the Library by hand, so it stays out.
-			if (quote && quote.deletedAt === undefined) await keepIt(ctx, quoteId);
+			if (!source || quote.deletedAt || source.deletedAt) continue;
+			await keepIt(ctx, quoteId);
 		}
 		const rest = quoteIds.slice(5);
 		if (rest.length > 0) {

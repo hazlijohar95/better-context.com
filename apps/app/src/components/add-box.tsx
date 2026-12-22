@@ -5,7 +5,12 @@ import { InputArea } from "@cloudflare/kumo/components/input";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import { NEEDS_PLAN, useBlocked, useCheckBlocked } from "../lib/access";
+import {
+	NEEDS_PLAN,
+	useBlocked,
+	useCanWork,
+	useCheckBlocked,
+} from "../lib/access";
 import { attempt, toasts } from "../lib/act";
 import { useAddFile } from "../lib/files";
 import { pasteLinks } from "../lib/paste";
@@ -27,6 +32,7 @@ export function AddBox({
 	added?: () => void;
 }) {
 	const [busy, setBusy] = useState(false);
+	const canWork = useCanWork();
 	const cantSave = useBlocked();
 	const cantCheck = useCheckBlocked();
 	const file = useAddFile();
@@ -110,7 +116,8 @@ export function AddBox({
 				className="flex min-h-9 flex-wrap items-center gap-3"
 			>
 				{invalid && <p className="text-sm text-kumo-danger">{invalid}</p>}
-				{example && raw === "" && (
+				{/* Not before paying: it would use up the free check. */}
+				{example && canWork && raw === "" && (
 					<Button
 						loading={busy}
 						disabled={cantCheck !== null}

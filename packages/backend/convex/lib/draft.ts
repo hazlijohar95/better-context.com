@@ -11,14 +11,18 @@ const BARE = /<?https?:\/\/[^\s<>]+>?/g;
 const MARKER = /\[\^?(\w{1,20}(?:\s*,\s*\^?\w{1,20})*)\]/g;
 /** `[1]: https://…`, `[^1] Title https://…` on a line of its own. */
 const REFERENCE =
-	/^[ \t]*\[\^?(\w{1,20})\]:?[ \t]+.*?(https?:\/\/[^\s<>]+).*$/gm;
+	/^[ \t]*\[(?:\^?(\w{1,20})\]:|\^(\w{1,20})\]|(\d{1,3})\])[ \t]+.*?(https?:\/\/[^\s<>]+).*$/gm;
 /** A "Sources" heading, and the numbered list under it. */
 const SOURCES =
 	/^[ \t]*(?:#{1,6}[ \t]*)?[*_]{0,2}(?:sources|references|citations|footnotes|works cited)\b[*_: \t]*$/im;
 const NUMBERED = /^[ \t]*(\d{1,3})[.)][ \t]+.*?(https?:\/\/[^\s<>]+).*$/gm;
 
 /** Something in the draft that isn't words: a link, a mark, or half of one. */
-type Gap = Span & { urls: string[]; opens: boolean };
+export type Gap = Span & {
+	urls: string[];
+	/** `open` and `close` are around a link's words; `mark` is a [1]. */
+	kind: "open" | "close" | "bare" | "mark" | "reference" | "image";
+};
 
 export type Draft = {
 	/** The words, without links. */
@@ -30,18 +34,25 @@ export type Draft = {
 
 /** Whether a draft brings its own numbered sources. */
 export const hasReferences = (body: string): boolean =>
-	SOURCES.test(body) || body.search(REFERENCE) !== -1;
+	SOURCES.test(body) ||
+	readDraft(body).gaps.some(({ kind }) => kind === "reference");
 
 const isWeb = (url: string) => /^https?:\/\/[^/\s]+\.[^/\s]+/i.test(url);
 
 /** An address in running text usually has punctuation behind it that isn't its own. */
 function trimAddress(raw: string): string {
 	let url = raw.replace(/[.,;:!?'"”’*_]+$/, "");
-	while (url.endsWith(")") && !url.includes("(")) {
+	const count = (mark: string) => url.split(mark).length;
+	while (url.endsWith(")") && count(")") > count("(")) {
 		url = url.slice(0, -1).replace(/[.,;:!?'"”’]+$/, "");
 	}
 	return url;
 }
+
+const idsIn = (marker: string) =>
+	marker.split(",").map((id) => id.trim().replace("^", ""));
+const lineBefore = (body: string, at: number) =>
+	body.slice(body.lastIndexOf("\n", at - 1) + 1, at);
 
 export function readDraft(body: string): Draft {
 	const gaps: Gap[] = [];
@@ -50,23 +61,35 @@ export function readDraft(body: string): Draft {
 	const drop = (
 		start: number,
 		end: number,
+		kind: Gap["kind"],
 		urls: string[] = [],
-		opens = false,
-	) => gaps.push({ start, end, urls, opens });
+	) => gaps.push({ start, end, kind, urls });
 
 	const references = new Map<string, string>();
-	const refer = (match: RegExpMatchArray, from = 0) => {
-		const [line, id = "", url = ""] = match;
-		const start = from + (match.index ?? 0);
+	const refer = (start: number, line: string, id: string, url: string) => {
 		if (taken(start, start + line.length)) return;
 		if (!references.has(id)) references.set(id, trimAddress(url));
-		drop(start, start + line.length);
+		drop(start, start + line.length, "reference");
 	};
-	for (const match of body.matchAll(REFERENCE)) refer(match);
+	// A line that starts with brackets is a source only if something points to it.
+	const marked = new Set(
+		[...body.matchAll(MARKER)]
+			.filter(({ index }) => /[^\s]/.test(lineBefore(body, index)))
+			.flatMap(([, ids = ""]) => idsIn(ids)),
+	);
 	const heading = body.match(SOURCES);
+	for (const match of body.matchAll(REFERENCE)) {
+		const [line, a, b, c, url = ""] = match;
+		const id = a ?? b ?? c ?? "";
+		const listed = heading?.index !== undefined && match.index > heading.index;
+		if (listed || marked.has(id)) refer(match.index, line, id, url);
+	}
 	if (heading?.index !== undefined) {
 		const from = heading.index + heading[0].length;
-		for (const match of body.slice(from).matchAll(NUMBERED)) refer(match, from);
+		for (const match of body.slice(from).matchAll(NUMBERED)) {
+			const [line, id = "", url = ""] = match;
+			refer(from + match.index, line, id, url);
+		}
 	}
 
 	for (const match of body.matchAll(LABELLED)) {
@@ -74,29 +97,40 @@ export function readDraft(body: string): Draft {
 		const start = match.index;
 		if (taken(start, start + all.length)) continue;
 		if (all.startsWith("!")) {
-			drop(start, start + all.length);
+			drop(start, start + all.length, "image");
 			continue;
 		}
 		const words = start + 1;
-		drop(start, words, [], true);
-		drop(words + label.length, start + all.length, isWeb(url) ? [url] : []);
+		drop(start, words, "open");
+		drop(
+			words + label.length,
+			start + all.length,
+			"close",
+			isWeb(url) ? [url] : [],
+		);
 	}
 	for (const match of body.matchAll(MARKER)) {
 		const start = match.index;
 		const end = start + match[0].length;
-		const urls = (match[1] ?? "")
-			.split(",")
-			.flatMap((id) => references.get(id.trim().replace("^", "")) ?? []);
-		if (urls.length > 0 && !taken(start, end)) drop(start, end, urls);
+		const urls = idsIn(match[1] ?? "").flatMap(
+			(id) => references.get(id) ?? [],
+		);
+		if (urls.length > 0 && !taken(start, end)) drop(start, end, "mark", urls);
 	}
 	for (const match of body.matchAll(BARE)) {
 		const start = match.index;
 		if (taken(start, start + 1)) continue;
-		const open = match[0].startsWith("<");
-		const url = trimAddress(match[0].replace(/^<|>$/g, ""));
+		// An address can be the words of a link, which end where its target starts.
+		const next = Math.min(
+			...gaps.flatMap((gap) => (gap.start > start ? gap.start : [])),
+		);
+		const raw = match[0].slice(0, next - start);
+		const open = raw.startsWith("<");
+		const url = trimAddress(raw.replace(/^<|>$/g, ""));
 		drop(
 			start,
-			open ? start + match[0].length : start + url.length,
+			open ? start + raw.length : start + url.length,
+			"bare",
 			isWeb(url) ? [url] : [],
 		);
 	}
@@ -135,7 +169,9 @@ export function placeIn(
 ): Span {
 	let from = draft.at[start] ?? 0;
 	let to = (draft.at[end - 1] ?? 0) + 1;
-	const opening = draft.gaps.find((gap) => gap.opens && gap.end === from);
+	const opening = draft.gaps.find(
+		(gap) => gap.kind === "open" && gap.end === from,
+	);
 	if (opening) from = opening.start;
 	for (const gap of draft.gaps) {
 		if (gap.start < to) {
@@ -144,7 +180,7 @@ export function placeIn(
 			continue;
 		}
 		const between = body.slice(to, gap.start);
-		if (gap.opens || !/^[ \t.,;:!?"”’)(]*$/.test(between)) break;
+		if (gap.kind === "open" || !/^[ \t.,;:!?"”’)(]*$/.test(between)) break;
 		to = gap.end;
 		if (between.includes("(") && body[to] === ")") to++;
 	}
@@ -177,6 +213,24 @@ export function linksAt(
 	const cited = within(start, end);
 	const nearby = within(before, after === -1 ? body.length : after);
 	return { cited, nearby: nearby.filter((url) => !cited.includes(url)) };
+}
+
+/** One line by itself, read with the sources its draft lists. */
+export function readLine(
+	line: string,
+	body: string,
+): { plain: string; cited: string[]; quotations: string[] } {
+	const whole = `${line}\n\n${body}`;
+	const draft = readDraft(whole);
+	const plain = draft.plain.slice(
+		0,
+		draft.at.filter((position) => position < line.length).length,
+	);
+	return {
+		plain,
+		cited: linksAt(draft, whole, { start: 0, end: line.length }).cited,
+		quotations: quotationsIn(plain).map(({ said }) => said),
+	};
 }
 
 // Quotations
@@ -393,7 +447,12 @@ export function swap(line: string, from: string, to: string): string | null {
 
 // Long drafts
 
-/** The draft in parts a model can read closely, cut between paragraphs. */
+const STOP = /[.!?]["”’)]*(?=\s)|[。！？]/g;
+
+/**
+ * The draft in parts a model can read closely, cut between paragraphs, or else
+ * sentences, or else words.
+ */
 export function partsOf(
 	plain: string,
 	size: number,
@@ -403,9 +462,12 @@ export function partsOf(
 		let end = Math.min(plain.length, start + size);
 		if (end < plain.length) {
 			const cut = plain.slice(start, end);
-			const at = [cut.lastIndexOf("\n"), cut.search(/[.!?]\s+\S*$/) + 1].find(
-				(position) => position > size / 3,
-			);
+			const stop = [...cut.matchAll(STOP)].at(-1);
+			const at = [
+				cut.lastIndexOf("\n"),
+				stop ? stop.index + stop[0].length : -1,
+				cut.lastIndexOf(" "),
+			].find((position) => position > size / 3);
 			if (at !== undefined) end = start + at;
 		}
 		const text = plain.slice(start, end);

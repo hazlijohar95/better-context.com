@@ -5,6 +5,9 @@ import { onDispute, onInvoicePaid, onRefund } from "./commissions";
 
 const http = httpRouter();
 
+/** Tells one from another. Each is a problem of its own, with its own email. */
+const ending = ({ id }: { id: string }) => `…${id.slice(-8)}`;
+
 // Keeps subscriptions and referral commissions in step with Stripe. A dispute or fraud warning needs a
 // person, so it is reported as a problem, which the owner is emailed about.
 registerRoutes(http, components.stripe, {
@@ -22,14 +25,14 @@ registerRoutes(http, components.stripe, {
 			console.error("Stripe dispute opened", event.data.object.id);
 			await ctx.runMutation(internal.problems.add, {
 				kind: "stripe",
-				detail: "Someone disputed a payment. Answer it in Stripe.",
+				detail: `Someone disputed a payment (${ending(event.data.object)}). Answer it in Stripe.`,
 			});
 		},
 		"radar.early_fraud_warning.created": async (ctx, event) => {
 			console.error("Stripe fraud warning", event.data.object.id);
 			await ctx.runMutation(internal.problems.add, {
 				kind: "stripe",
-				detail: "Fraud warning on a payment. Look at it in Stripe.",
+				detail: `Fraud warning on a payment (${ending(event.data.object)}). Look at it in Stripe.`,
 			});
 		},
 	},

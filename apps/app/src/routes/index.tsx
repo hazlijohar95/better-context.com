@@ -20,6 +20,7 @@ import { QuoteTable } from "../components/quote";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { NEEDS_PLAN, useCanWork } from "../lib/access";
 import { FAILURES } from "../lib/failures";
+import { richText } from "../lib/paste";
 
 export const Route = createFileRoute("/")({
 	validateSearch: z.object({
@@ -63,7 +64,9 @@ function Library() {
 			) {
 				return;
 			}
-			const text = event.clipboardData?.getData("text/plain").trim();
+			const text =
+				richText(event.clipboardData) ??
+				event.clipboardData?.getData("text/plain").trim();
 			if (!text) return;
 			setDraft(text);
 			setAdding(true);

@@ -17,7 +17,13 @@ import {
 import { MAX_QUOTE, parseLink } from "./input";
 import { locate, locator, type Span } from "./locate";
 import { excerpt } from "./pageText";
-import { numbersComeFrom, type Role, settle, type Verdict } from "./verdict";
+import {
+	lacksFigures,
+	numbersComeFrom,
+	type Role,
+	settle,
+	type Verdict,
+} from "./verdict";
 import { BRIEF, type Found, type Page, readPage, searchWeb } from "./web";
 
 // The steps of a check, without the database: find the claims, find pages, read
@@ -29,7 +35,7 @@ const MAX_PAGES = 5;
 /** Searched pages read even when the writer brought many of their own. */
 const MIN_SEARCHED = 3;
 /** Links read for one claim. A sentence rarely rests on more. */
-const MAX_LINKS = 3;
+export const MAX_LINKS = 3;
 /** Results offered per site: enough to choose the right page of a publisher. */
 const PER_HOST = 5;
 /** Characters read at once. In a longer text a model starts to leave claims out. */
@@ -43,6 +49,8 @@ export type Claim = {
 	queries: string[];
 	/** The links the writer put behind it. */
 	cited?: string[];
+	/** Pages they gave for it after a first answer. */
+	given?: string[];
 	/** Other links in its paragraph: worth reading, not what it rests on. */
 	nearby?: string[];
 	/** What it puts in quotation marks. */
@@ -326,10 +334,15 @@ export async function readEach(
 }
 
 /**
- * Something to judge a claim by. `link` is the address in the draft that led
- * here; `own` marks the writer's own documents and pages.
+ * Something to judge a claim by. `links` are the addresses in the draft that lead
+ * here, as written; `own` marks the writer's own documents and pasted pages.
  */
-export type Material = Page & { link?: string; own?: boolean };
+export type Material = Page & { links?: readonly string[]; own?: boolean };
+
+const addressOf = (link: string): string[] => {
+	const parsed = parseLink(link);
+	return parsed.kind === "link" ? [parsed.url] : [];
+};
 
 /**
  * Everything one claim is judged by: the pages the writer links to, what they
@@ -337,7 +350,7 @@ export type Material = Page & { link?: string; own?: boolean };
  */
 export async function gather(
 	claim: Claim,
-	/** From the Library. `link` is set on one that stands in for a linked page. */
+	/** From the Library. */
 	own: readonly Material[] = [],
 	{
 		model,
@@ -347,42 +360,63 @@ export async function gather(
 		/** Gets the addresses once it is known what will be read. */
 		onReading?: (urls: string[]) => Promise<void>;
 	} = {},
-): Promise<{ pages: Material[]; unread: string[]; failed: boolean }> {
-	const standIns = new Set(own.map((page) => page.link));
-	const links = (claim.cited ?? []).filter((link) => !standIns.has(link));
-	const nearby = claim.nearby ?? [];
-	const address = (link: string) => {
-		const parsed = parseLink(link);
-		return parsed.kind === "link" ? parsed.url : null;
-	};
-	const wanted = [...links, ...nearby].flatMap((link) => {
-		const url = address(link);
-		return url ? [{ link, url }] : [];
-	});
-	const [linked, { urls }] = await Promise.all([
-		readEach(wanted.map(({ url }) => url)),
+): Promise<{
+	/** Each page once, with every link that leads to it. */
+	pages: Material[];
+	/** Links in the draft that couldn't be read. */
+	unread: string[];
+	/** Pages given for the claim that couldn't be. */
+	unopened: string[];
+	failed: boolean;
+}> {
+	const cited = claim.cited ?? [];
+	const links = new Map<string, string[]>();
+	for (const link of cited) {
+		for (const url of addressOf(link)) {
+			links.set(url, [...(links.get(url) ?? []), link]);
+		}
+	}
+	const given = (claim.given ?? []).flatMap(addressOf);
+	// The writer pasted the text of a page because we can't open it.
+	const pasted = new Set(own.flatMap((page) => (page.own ? page.url : [])));
+	const wanted = [
+		...new Set([
+			...links.keys(),
+			...given,
+			...(claim.nearby ?? []).flatMap(addressOf),
+		]),
+	].filter((url) => !pasted.has(url));
+	const [first, { urls }] = await Promise.all([
+		readEach(wanted),
 		findPages(claim, model),
 	]);
-	const known = new Set([
-		...wanted.map(({ url }) => url),
-		...own.map((page) => page.url),
-	]);
+	const known = new Set([...wanted, ...own.map((page) => page.url)]);
 	const room = Math.max(MIN_SEARCHED, MAX_PAGES - known.size);
 	const toRead = urls.filter((url) => !known.has(url)).slice(0, room);
-	await onReading?.([...wanted.map(({ url }) => url), ...toRead]);
+	await onReading?.([...wanted, ...toRead]);
 	const searched = await readPages(toRead);
-	const pages: Material[] = [];
-	const unread: string[] = links.filter((link) => address(link) === null);
-	for (const [index, { link }] of wanted.entries()) {
-		const page = linked.read[index];
-		const cited = links.includes(link);
-		if (page) pages.push(cited ? { ...page, link } : page);
-		else if (cited) unread.push(link);
+
+	const read = new Map<string, Material>();
+	for (const page of own) if (page.url) read.set(page.url, page);
+	// As it is now, over a copy from the Library.
+	for (const [index, url] of wanted.entries()) {
+		const page = first.read[index];
+		if (page) read.set(url, page);
 	}
+	const pages = [...read].map(([url, page]): Material => {
+		const leading = links.get(url);
+		return leading ? { ...page, links: leading } : page;
+	});
 	return {
-		pages: [...pages, ...own, ...searched.pages],
-		unread,
-		failed: linked.failed || searched.failed,
+		pages: [
+			...pages.filter((page) => page.links),
+			...pages.filter((page) => !page.links),
+			...own.filter((page) => !page.url),
+			...searched.pages,
+		],
+		unread: cited.filter((link) => !addressOf(link).some((u) => read.has(u))),
+		unopened: given.filter((url) => !read.has(url)),
+		failed: first.failed || searched.failed,
 	};
 }
 
@@ -414,7 +448,7 @@ function pageForModel(
 	const about = [wordsOf(claim), ...claim.queries].join(" ");
 	const date = page.date ? ` date="${page.date.value}"` : "";
 	return [
-		`<page number="${number}" url="${page.url}"${date}${page.link ? ' linked="yes"' : ""}${page.own ? ' own="yes"' : ""}>`,
+		`<page number="${number}" url="${page.url}"${date}${page.links ? ' linked="yes"' : ""}${page.own ? ' own="yes"' : ""}>`,
 		excerpt(page, about, limit),
 		"</page>",
 	].join("\n");
@@ -505,8 +539,11 @@ export type Judgement = {
 
 export type Wording = Span & { page: Material; said: string; match: Match };
 
-/** What a linked page does for the claim. `silent`: we found nothing about it. */
-export type LinkSays = "backs" | "limits" | "contradicts" | "silent";
+/**
+ * What a linked page does for the claim. `silent`: nothing about it is there.
+ * `unsure`: we can't tell, so it is never held against the link.
+ */
+export type LinkSays = "backs" | "limits" | "contradicts" | "silent" | "unsure";
 
 /** What the pages say about the claim, with only the evidence that is on them. */
 export async function judgeClaim(
@@ -544,6 +581,12 @@ export async function judgeClaim(
 		]),
 	];
 	const suggestion = answer.suggestion?.trim();
+	const wordings = compareQuotations(claim, pages);
+	/** The page has something on the claim, or has parts the model didn't see. */
+	const isOpen = (page: Material) =>
+		answer.evidence.some((item) => pages[item.page - 1] === page) ||
+		wordings.some((wording) => wording.page === page) ||
+		(page.text.length > pageLimit && !lacksFigures(page.text, said));
 	const usable =
 		suggestion &&
 		(verdict === "needs_context" || verdict === "contradicted") &&
@@ -568,9 +611,13 @@ export async function judgeClaim(
 					}
 				: {}),
 			findings,
-			wordings: compareQuotations(claim, pages),
+			wordings,
 			links: pages.flatMap((page) =>
-				page.link ? [{ url: page.link, says: linkSays(page, findings) }] : [],
+				(page.links ?? []).map((url) => ({
+					url,
+					says:
+						linkSays(page, findings) ?? (isOpen(page) ? "unsure" : "silent"),
+				})),
 			),
 		},
 		/** Quotes the model gave that aren't on their page. Already left out. */
@@ -594,11 +641,14 @@ export function compareQuotations(
 	});
 }
 
-function linkSays(page: Material, findings: readonly Finding[]): LinkSays {
+function linkSays(
+	page: Material,
+	findings: readonly Finding[],
+): LinkSays | undefined {
 	const roles = findings.filter((f) => f.page === page).map((f) => f.role);
 	if (roles.includes("contradicts")) return "contradicts";
 	if (roles.includes("supports")) return "backs";
-	return roles.includes("limits") ? "limits" : "silent";
+	return roles.includes("limits") ? "limits" : undefined;
 }
 
 /** A rewrite of a line that had a link keeps one, to a page that backs it. */
@@ -623,7 +673,8 @@ function locateEvidence(
 		const page = pages[item.page - 1];
 		if (!page) continue;
 		// A copy the writer links to still shows whether their link holds.
-		if (item.copies !== null && quoted.has(item.copies) && !page.link) continue;
+		if (item.copies !== null && quoted.has(item.copies) && !page.links)
+			continue;
 		const find = locator(page.text);
 		const span = find(item.quote);
 		if (!span || span.end - span.start > MAX_QUOTE) continue;
@@ -648,6 +699,6 @@ function locateEvidence(
 	}
 	// What they link to is what they most need to see.
 	return findings
-		.sort((a, b) => Number(!a.page.link) - Number(!b.page.link))
+		.sort((a, b) => Number(!a.page.links) - Number(!b.page.links))
 		.slice(0, 5);
 }

@@ -313,11 +313,105 @@ test("giving a source asks again", async () => {
 	});
 	expect(await claim()).toMatchObject({ status: "waiting", evidence: [] });
 	const job = await t.query(internal.checks.claimToJudge, { claimId });
-	expect(job?.claim.nearby).toEqual(["https://good.com/other"]);
+	expect(job?.claim.given).toEqual(["https://good.com/other"]);
 
 	// Not something to stand behind until there is a verdict.
 	await dan.as.mutation(api.checks.keep, { claimId, kept: true });
 	expect((await claim()).kept).toBeUndefined();
+});
+
+test("a source given for a half-fixed line is judged with that line", async () => {
+	const { dan, claim, claimId } = await judgedLine();
+	const line = LINE.replace("grew forty", "grew nearly forty");
+	expect(fixesOf(checked(await claim()))).toContain(line);
+	await dan.as.mutation(api.checks.give, {
+		claimId,
+		line,
+		source: { url: "https://good.com/other" },
+	});
+	expect(await claim()).toMatchObject({
+		status: "waiting",
+		text: line,
+		plain: "Ann Lee said “sales grew nearly forty percent last year” (Post).",
+		links: [{ url: "https://bad.com/post" }],
+		quotations: [{ said: "sales grew nearly forty percent last year" }],
+	});
+});
+
+test("only a fix of ours can change the line that is judged", async () => {
+	const { dan, claim, claimId } = await judgedLine();
+	await dan.as.mutation(api.checks.give, {
+		claimId,
+		line: "Something else entirely.",
+		source: { url: "https://good.com/other" },
+	});
+	expect((await claim()).text).toBe(LINE);
+});
+
+test("says which given page couldn't be opened, until another is given", async () => {
+	const { t, dan, claim, claimId } = await judgedLine();
+	const give = (url: string) =>
+		dan.as.mutation(api.checks.give, { claimId, source: { url } });
+	await give("https://closed.com/a");
+	await t.mutation(internal.checks.judged, {
+		claimId,
+		verdict: "no_source",
+		reason: "",
+		findings: [],
+		wordings: [],
+		links: [],
+		unopened: ["https://closed.com/a"],
+	});
+	expect((await claim()).unopened).toEqual(["https://closed.com/a"]);
+	await give("https://good.com/other");
+	expect((await claim()).unopened).toBeUndefined();
+});
+
+test("a page taken out of the Library stays out when a draft is finished", async () => {
+	const { t, dan, scriptId, claim } = await judgedLine();
+	const [quote] = (await claim()).evidence;
+	if (!quote) throw new Error("no quote");
+	const { sourceId } = quote;
+	await dan.as.mutation(api.sources.remove, { sourceId });
+	await dan.as.mutation(api.scripts.finish, { scriptId });
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+	const source = await t.run((ctx) => ctx.db.get("sources", sourceId));
+	expect(source?.deletedAt).toBeDefined();
+	expect(source?.savedAt).toBeUndefined();
+});
+
+test("the owner hears about a problem again, a day later, and after a failed email", async () => {
+	vi.stubEnv("RESEND_API_KEY", "re_test");
+	let works = false;
+	const sent: string[] = [];
+	vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+		if (works) sent.push(JSON.parse(init.body).text);
+		return new Response("{}", { status: works ? 200 : 500 });
+	});
+	const { t, person } = await setUp();
+	const { userId } = await person("own");
+	await t.mutation(internal.users.setOwner, { userId, owner: true });
+	const breaks = () =>
+		t.mutation(internal.problems.add, { kind: "page", detail: "Broke" });
+	const hours = async (count: number) => {
+		vi.setSystemTime(Date.now() + count * 3_600_000);
+		await t.mutation(internal.problems.sweep, {});
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	};
+	await breaks();
+	await hours(1);
+	expect(sent).toEqual([]);
+	works = true;
+	await hours(3);
+	expect(sent).toEqual(["page (1): Broke"]);
+	await hours(1);
+	await breaks();
+	await hours(5);
+	expect(sent).toHaveLength(1);
+	await hours(20);
+	expect(sent).toEqual(["page (1): Broke", "page (2): Broke"]);
+	await hours(48);
+	expect(sent).toHaveLength(2);
 });
 
 test("tells someone once when a quote in a draft leaves its page", async () => {

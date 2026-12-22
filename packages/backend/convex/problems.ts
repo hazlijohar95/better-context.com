@@ -85,16 +85,17 @@ export const sweep = internalMutation({
 			.take(100);
 		for (const { _id } of old) await ctx.db.delete("problems", _id);
 		if (!emailWorks()) return null;
-		const recent = await ctx.db
+		const problems = await ctx.db
 			.query("problems")
-			.withIndex("by_last", (q) => q.gt("lastAt", now - 2 * 3_600_000))
-			.take(100);
-		const untold = recent.filter((p) => (p.toldAt ?? 0) < now - DAY_MS);
+			.withIndex("by_last")
+			.order("desc")
+			.take(500);
+		const untold = problems.filter(
+			({ lastAt, toldAt = 0 }) => lastAt > toldAt && toldAt < now - DAY_MS,
+		);
 		if (untold.length === 0) return null;
-		for (const { _id } of untold) {
-			await ctx.db.patch("problems", _id, { toldAt: now });
-		}
 		await ctx.scheduler.runAfter(0, internal.problems.tell, {
+			problems: untold.map(({ _id }) => _id),
 			lines: untold.map((p) => `${p.kind} (${p.count}): ${p.detail}`),
 			at: now,
 		});
@@ -114,19 +115,44 @@ export const owners = internalQuery({
 	},
 });
 
-export const tell = internalAction({
-	args: { lines: v.array(v.string()), at: v.number() },
+/** Only once an email was accepted, so a failed one is tried again in an hour. */
+export const told = internalMutation({
+	args: { problems: v.array(v.id("problems")), at: v.number() },
 	returns: v.null(),
-	handler: async (ctx, { lines, at }): Promise<null> => {
-		const owners: string[] = await ctx.runQuery(internal.problems.owners);
-		for (const to of owners) {
-			await sendEmail({
-				to,
-				subject: `Better Context: ${lines.length} ${lines.length === 1 ? "problem" : "problems"}`,
-				text: lines.join("\n\n"),
-				key: `problems-${at}-${to}`,
-			});
+	handler: async (ctx, { problems, at }) => {
+		for (const id of problems) {
+			if (await ctx.db.get("problems", id)) {
+				await ctx.db.patch("problems", id, { toldAt: at });
+			}
 		}
+		return null;
+	},
+});
+
+export const tell = internalAction({
+	args: {
+		problems: v.array(v.id("problems")),
+		lines: v.array(v.string()),
+		at: v.number(),
+	},
+	returns: v.null(),
+	handler: async (ctx, { problems, lines, at }): Promise<null> => {
+		const owners: string[] = await ctx.runQuery(internal.problems.owners);
+		let sent = false;
+		for (const to of owners) {
+			try {
+				await sendEmail({
+					to,
+					subject: `Better Context: ${lines.length} ${lines.length === 1 ? "problem" : "problems"}`,
+					text: lines.join("\n\n"),
+					key: `problems-${at}-${to}`,
+				});
+				sent = true;
+			} catch (error) {
+				console.error("An owner wasn't told about problems", error);
+			}
+		}
+		if (sent) await ctx.runMutation(internal.problems.told, { problems, at });
 		return null;
 	},
 });

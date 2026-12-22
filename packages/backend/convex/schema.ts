@@ -53,6 +53,8 @@ export const vLinkSays = v.union(
 	v.literal("limits"),
 	v.literal("contradicts"),
 	v.literal("silent"),
+	/** We read it, or part of it, and can't tell. */
+	v.literal("unsure"),
 	/** We couldn't open it. */
 	v.literal("unread"),
 );
@@ -259,6 +261,8 @@ export default defineSchema({
 		quotations: v.optional(v.array(v.string())),
 		/** Sources the writer gave for this line, after a first answer. */
 		given: v.optional(v.array(v.id("sources"))),
+		/** Those of them that couldn't be opened. */
+		unopened: v.optional(v.array(v.string())),
 		status: v.union(
 			v.literal("waiting"),
 			v.literal("searching"),

@@ -9,6 +9,7 @@ import {
 	quotationsComeFrom,
 	quotationsIn,
 	readDraft,
+	readLine,
 	sentenceFinder,
 	sentencesAround,
 	swap,
@@ -91,6 +92,37 @@ test("brackets that aren't links stay words", () => {
 	expect(
 		readDraft("[a](https://en.wikipedia.org/wiki/X_(y))").gaps[1]?.urls,
 	).toEqual(["https://en.wikipedia.org/wiki/X_(y)"]);
+});
+
+test("an address keeps its own brackets and loses the sentence's", () => {
+	for (const [body, url] of [
+		["It grew (https://a.com/X_(y)).", "https://a.com/X_(y)"],
+		["It grew (https://a.com/x).", "https://a.com/x"],
+		["It grew [https://a.com/x](https://a.com/x).", "https://a.com/x"],
+	] as const) {
+		const urls = readDraft(body).gaps.flatMap((gap) => gap.urls);
+		expect([...new Set(urls)], body).toEqual([url]);
+	}
+});
+
+test("a line in brackets is a source only when something points to it", () => {
+	const note = "[2024] Growth was 20% per https://a.com/x last year.";
+	expect(plainText(note)).toContain("Growth was 20%");
+	expect(plainText("It grew.[1]\n[1] Report https://a.com/x")).toBe(
+		"It grew.\n",
+	);
+	expect(plainText("It grew.\n\nSources\n[1] Report https://a.com/x")).toBe(
+		"It grew.\n\nSources\n",
+	);
+});
+
+test("reads one line with the sources its draft lists", () => {
+	const line = "“It grew a lot last year,” said Ann [1].";
+	expect(readLine(line, `Old.\n\n[1]: https://a.com/x`)).toEqual({
+		plain: "“It grew a lot last year,” said Ann .",
+		cited: ["https://a.com/x"],
+		quotations: ["It grew a lot last year"],
+	});
 });
 
 test("finds quotations, not titles or irony", () => {
@@ -178,6 +210,16 @@ test("every word of a long draft is in one part", () => {
 	for (const part of parts)
 		expect(part.text.trim()).toMatch(/^Paragraph .*\.$/s);
 	expect(partsOf("", 500)).toEqual([]);
+
+	// A transcript has no line breaks, and some have no full stops either.
+	const spoken = "It grew by 20 percent over all of that year. ".repeat(40);
+	const cut = partsOf(spoken, 500).map((part) => part.text);
+	expect(cut.join("")).toBe(spoken);
+	for (const text of cut) expect(text.trim()).toMatch(/^It .*year\.$/s);
+	const words = partsOf("word ".repeat(400), 501).map((part) => part.text);
+	expect(words.join("").match(/\S+/g)).toEqual(
+		words.flatMap((text) => text.match(/\S+/g)),
+	);
 });
 
 test("finds a sentence copied with a slip, and no other", () => {

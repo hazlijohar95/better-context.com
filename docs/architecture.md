@@ -100,6 +100,7 @@ that are being quoted, the whole page is read too, and whichever has more of tho
 
 `lib/finish.ts` turns the draft into a post (plain words, sources at the end) or an article (numbered links
 and a list). The words are the writer's and stay as they are. Their own files are never named in either.
+A link goes from a post's words only when the list under it has that page; any other is written out.
 Finishing puts the sources in the Library, so they are read again every week.
 
 `lib/post.ts` writes the text under a video: the writer's own words, then the pages behind the lines that
