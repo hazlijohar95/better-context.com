@@ -1,4 +1,8 @@
 import { api } from "@better-context/backend/api";
+import {
+	FIRST_MONTH,
+	formatPrice,
+} from "@better-context/backend/lib/commission";
 import { PRICE } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
@@ -8,11 +12,12 @@ import {
 	useOauth,
 	useSignInWithGoogle,
 } from "@convex-dev/auth/methods/google/react";
-import { useConvexAuth } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { type ReactNode, useState } from "react";
 import { FrontDoor, PrivacyLink } from "./components/front-door";
 import { GoogleLogo } from "./google-logo";
 import { useNeverConnected } from "./lib/connection";
+import { currentInvite } from "./lib/invite";
 
 /**
  * Shows the app only to signed-in people. Sign-in happens in place and returns
@@ -51,6 +56,8 @@ function SignIn() {
 	const { flowError } = useOauth();
 	const [starting, setStarting] = useState(false);
 	const [startFailed, setStartFailed] = useState(false);
+	const [code] = useState(currentInvite);
+	const invite = useQuery(api.referrals.lookup, code ? { code } : "skip");
 
 	async function start() {
 		setStarting(true);
@@ -67,8 +74,22 @@ function SignIn() {
 		? "Couldn’t reach Google sign-in. Please try again."
 		: flowError && flowErrorMessage(flowError);
 
+	// Wait for the offer rather than change the page under someone reading it.
+	if (code && invite === undefined) return <Waiting />;
 	return (
-		<FrontDoor title="Sign in to Better Context">
+		<FrontDoor
+			title={
+				invite
+					? `${invite.name ?? "A friend"} invited you to Better Context`
+					: "Sign in to Better Context"
+			}
+		>
+			{invite && (
+				<p>
+					Save what you read with its exact words, its source and its date. Then
+					check your script against it.
+				</p>
+			)}
 			{error && <Banner role="alert" variant="error" description={error} />}
 			<Button
 				className="w-full justify-center"
@@ -83,8 +104,16 @@ function SignIn() {
 				<PrivacyLink />
 			</p>
 			<p className="text-sm text-kumo-subtle">
-				{PRICE}. You see the price again before you pay.
+				{invite
+					? `${formatPrice(FIRST_MONTH)} for the first month if you haven’t subscribed before, then ${PRICE}.`
+					: `${PRICE}.`}{" "}
+				You see the price again before you pay.
 			</p>
+			{invite === null && (
+				<p className="text-sm text-kumo-subtle">
+					The invite you opened doesn’t work any more.
+				</p>
+			)}
 		</FrontDoor>
 	);
 }

@@ -1,5 +1,6 @@
 import { api } from "@better-context/backend/api";
 import { formatDay } from "@better-context/backend/lib/cite";
+import { formatMoney } from "@better-context/backend/lib/commission";
 import { CLAIM_DAYS, CLAIMS, PRICE } from "@better-context/backend/lib/plan";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
@@ -8,10 +9,11 @@ import { SkeletonLine } from "@cloudflare/kumo/components/loader";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useAction, useQuery } from "convex/react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { PrivacyLink } from "../components/front-door";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
+import { Section } from "../components/section";
 import { type Access, useStripe } from "../lib/access";
 import { attempt } from "../lib/act";
 
@@ -62,15 +64,6 @@ function Settings() {
 	);
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-	return (
-		<section className="grid gap-x-8 gap-y-3 border-b border-kumo-hairline py-6 last:border-b-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]">
-			<h2 className="font-medium">{title}</h2>
-			<div className="flex flex-col items-start gap-3">{children}</div>
-		</section>
-	);
-}
-
 function Plan({ access }: { access: Access }) {
 	const active = access.state === "active";
 	const { open, opening } = useStripe(active ? "portal" : "checkout");
@@ -105,6 +98,8 @@ function DeleteAccount() {
 	const [busy, setBusy] = useState(false);
 	const remove = useAction(api.account.remove);
 	const { signOut } = useAuthActions();
+	const referrer = useQuery(api.referrals.overview)?.referrer;
+	const unpaid = referrer ? referrer.pending + referrer.ready : 0;
 	return (
 		<Dialog.Root open={open} onOpenChange={(next) => !busy && setOpen(next)}>
 			<Dialog.Trigger
@@ -118,6 +113,12 @@ function DeleteAccount() {
 					Every page, quote and script goes, and your subscription stops today.
 					We can’t bring any of it back.
 				</Dialog.Description>
+				{unpaid > 0 && (
+					<p className="mt-2 font-medium">
+						You also give up {formatMoney(unpaid)} of referral earnings that
+						isn’t in a payout yet.
+					</p>
+				)}
 				<form
 					className="mt-5 flex flex-col gap-5"
 					onSubmit={async (event) => {

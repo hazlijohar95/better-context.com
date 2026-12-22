@@ -102,6 +102,27 @@ copy and export.
 
 Promotion codes live in Stripe, not here. Checkout takes them only from people who have never subscribed.
 
+## Referrals
+
+```
+user ──< referrer ──< referral (one friend) ──< commission (a ledger line) >── payout
+```
+
+A friend belongs to the first link they signed in with, and pays half for the first month. The referrer
+earns 30% of the friend's first six paid months, 15% of the next six and 5% after that.
+
+- **Stripe says what was paid.** Commission is on the invoice's paid amount before tax, so it can't be more
+  than came in. `record` runs once per invoice, however often Stripe sends it.
+- **The ledger only grows.** `settle` works out what a payment's commission should be now and adds the
+  difference as a line. Refunds, disputes and won disputes can repeat or arrive in any order. If the
+  money was already paid out, the line comes off the next payout.
+- **One way to change a balance.** `move` changes the referrer's and the program's totals in the same
+  transaction as the ledger. `audit.ts` adds it all up again every night and reports a difference.
+- **Money waits, then a person pays.** 30 days on hold, then a monthly payout from $20. No code sends money.
+- **Suspicion goes to a person.** When a friend pays with the referrer's card, or two friends share one, the
+  commissions are held until the owner decides.
+- **Neither side learns about the other.** The friend sees a first name. The referrer sees dates and amounts.
+
 ## Proofs
 
 The rules above that must never break are proved in [`packages/backend/proofs`](../packages/backend/proofs),

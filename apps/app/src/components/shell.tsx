@@ -11,8 +11,10 @@ import {
 	BooksIcon,
 	FileTextIcon,
 	GearIcon,
+	HandCoinsIcon,
 	SignOutIcon,
 	UserIcon,
+	UserPlusIcon,
 	WarningIcon,
 	WifiSlashIcon,
 } from "@phosphor-icons/react";
@@ -111,7 +113,16 @@ function Places() {
 					</Sidebar.Group>
 				)}
 			</Sidebar.Content>
-			<Sidebar.Footer>
+			<Sidebar.Footer className="h-auto flex-col items-stretch gap-1 py-2">
+				<Sidebar.Menu>
+					<Sidebar.MenuButton
+						href="/invite"
+						icon={UserPlusIcon}
+						active={pathname === "/invite"}
+					>
+						Invite friends
+					</Sidebar.MenuButton>
+				</Sidebar.Menu>
 				<Account />
 			</Sidebar.Footer>
 		</Sidebar>
@@ -144,6 +155,14 @@ function Account() {
 				>
 					Settings and billing
 				</DropdownMenu.Item>
+				{user?.owner && (
+					<DropdownMenu.Item
+						icon={HandCoinsIcon}
+						onClick={() => navigate({ to: "/owner" })}
+					>
+						Referral payouts
+					</DropdownMenu.Item>
+				)}
 				<DropdownMenu.Item icon={SignOutIcon} onClick={() => signOut()}>
 					Sign out
 				</DropdownMenu.Item>

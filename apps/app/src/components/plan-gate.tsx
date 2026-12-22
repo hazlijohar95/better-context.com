@@ -1,4 +1,8 @@
 import { api } from "@better-context/backend/api";
+import {
+	FIRST_MONTH,
+	formatPrice,
+} from "@better-context/backend/lib/commission";
 import { CLAIM_DAYS, CLAIMS, PRICE } from "@better-context/backend/lib/plan";
 import { Button } from "@cloudflare/kumo/components/button";
 import { useAuthActions } from "@convex-dev/auth/react";
@@ -9,6 +13,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Waiting } from "../auth-gate";
 import { AccessProvider, useStripe } from "../lib/access";
 import { toasts } from "../lib/act";
+import { forgetInvite, useClaimInvite } from "../lib/invite";
 import { FrontDoor } from "./front-door";
 
 /** Everything is paid. Someone whose plan ended can still read and export. */
@@ -24,6 +29,12 @@ export function PlanGate({ children }: { children: ReactNode }) {
 		toasts.add({ title: "You’re in. Paste a link to start." });
 		void navigate({ to: "/", replace: true });
 	}, [paid, active, navigate]);
+
+	// An invite is for a first subscription, so it has done its work.
+	const subscribed = access !== undefined && access.state !== "none";
+	useEffect(() => {
+		if (subscribed) forgetInvite();
+	}, [subscribed]);
 
 	if (access === undefined) return <Waiting />;
 	if (paid && !active) return <Confirming />;
@@ -63,9 +74,13 @@ function Paywall() {
 	const { open, opening } = useStripe("checkout");
 	const user = useQuery(api.users.current);
 	const { signOut } = useAuthActions();
+	const claim = useClaimInvite();
+	const invited = useQuery(api.referrals.invited);
+	if (claim === undefined || invited === undefined) return <Waiting />;
 	return (
 		<FrontDoor title="Subscribe to Better Context">
 			<p>
+				{invited && `${formatPrice(FIRST_MONTH)} for the first month, then `}
 				{PRICE} until you cancel, which you can do any time in Settings. What
 				you saved stays yours to read and export.
 			</p>
@@ -83,11 +98,20 @@ function Paywall() {
 				loading={opening}
 				onClick={open}
 			>
-				Subscribe
+				{invited ? `Subscribe for ${formatPrice(FIRST_MONTH)}` : "Subscribe"}
 			</Button>
 			<p className="text-sm text-kumo-subtle">
-				Have a code? Add it on the next page, before you pay.
+				{invited
+					? "Your invite is applied. There’s nothing to type in."
+					: "Have a code? Add it on the next page, before you pay."}
 			</p>
+			{(claim === "used" || claim === "unknown") && (
+				<p className="text-sm text-kumo-subtle">
+					{claim === "used"
+						? "This Google account has used an invite before, so the half-price month doesn’t apply again."
+						: "The invite you opened doesn’t work any more."}
+				</p>
+			)}
 			<p className="text-sm text-kumo-subtle">
 				Signed in as {user?.email ?? user?.name ?? "…"}.{" "}
 				<button type="button" className="underline" onClick={signOut}>

@@ -4,6 +4,7 @@ import { components, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { env, internalQuery } from "./_generated/server";
 import { accessOf, fail, userAction, userQuery } from "./lib/functions";
+import { isInvited } from "./referrals";
 
 // One price, no free plan. Stripe's webhooks keep the subscription up to date
 // (http.ts); `accessOf` in lib/functions.ts decides what it allows.
@@ -20,6 +21,7 @@ export const payer = internalQuery({
 	handler: async (ctx, args) => ({
 		user: await ctx.db.get("users", args.userId),
 		access: await accessOf(ctx, args.userId),
+		invited: await isInvited(ctx, args.userId),
 	}),
 });
 
@@ -31,8 +33,12 @@ export const checkout = userAction({
 		const {
 			user,
 			access,
-		}: { user: Doc<"users"> | null; access: { state: string } } =
-			await ctx.runQuery(internal.billing.payer, { userId: ctx.userId });
+			invited,
+		}: {
+			user: Doc<"users"> | null;
+			access: { state: string };
+			invited: boolean;
+		} = await ctx.runQuery(internal.billing.payer, { userId: ctx.userId });
 		if (access.state === "active") {
 			fail("refused", "You’re already subscribed.");
 		}
@@ -50,9 +56,12 @@ export const checkout = userAction({
 			subscriptionMetadata: { userId: ctx.userId },
 			params: {
 				integration_identifier: "better-context-kqzwmtre",
-				// Codes are made in Stripe. They are for new subscribers, so nobody
-				// cancels and comes back for another cheap first month.
-				allow_promotion_codes: access.state !== "ended",
+				// Stripe takes a discount or a code box, not both. Either is for new
+				// subscribers, so nobody cancels and comes back for another cheap
+				// first month.
+				...(invited
+					? { discounts: [{ coupon: env.STRIPE_REFERRAL_COUPON_ID }] }
+					: { allow_promotion_codes: access.state !== "ended" }),
 			},
 		});
 		return session.url ?? fail("refused", "Checkout didn’t open. Try again.");

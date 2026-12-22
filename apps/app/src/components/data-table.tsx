@@ -2,6 +2,9 @@ import { SkeletonLine } from "@cloudflare/kumo/components/loader";
 import { Table } from "@cloudflare/kumo/components/table";
 import type { ReactNode } from "react";
 
+/** A row's line, without the stripes Kumo gives every other one. */
+export const ROW = "border-b border-kumo-hairline even:bg-transparent";
+
 /** A dense list: one line per thing, column names that stay in view. */
 export function DataTable({
 	head,
@@ -9,7 +12,7 @@ export function DataTable({
 }: {
 	/** The `Table.Head` cells. */
 	head: ReactNode;
-	/** One `OpenRow` each. */
+	/** One `OpenRow` each, or a `Table.Row` with `ROW` if it opens nothing. */
 	children: ReactNode;
 }) {
 	return (

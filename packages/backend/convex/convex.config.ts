@@ -22,6 +22,8 @@ const app = defineApp({
 		STRIPE_WEBHOOK_SECRET: v.string(),
 		/** The monthly price, the only one the app sells. */
 		STRIPE_PRICE_ID: v.string(),
+		/** Halves the first month for someone who came through a referral link. */
+		STRIPE_REFERRAL_COUPON_ID: v.string(),
 	},
 });
 

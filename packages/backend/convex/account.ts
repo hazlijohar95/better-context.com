@@ -3,6 +3,7 @@ import { components, internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { stripe } from "./billing";
 import { userAction } from "./lib/functions";
+import { leave } from "./referrals";
 
 const TABLES = [
 	"evidence",
@@ -51,6 +52,7 @@ export const forget = internalMutation({
 		if (await ctx.db.get("users", args.userId)) {
 			await ctx.db.delete("users", args.userId);
 		}
+		await leave(ctx, args.userId);
 		await ctx.scheduler.runAfter(0, internal.account.forgetData, args);
 		return null;
 	},
