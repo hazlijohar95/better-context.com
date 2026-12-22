@@ -1,8 +1,9 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-// Every table below `waitlist` belongs to one user and carries their `userId`.
-// Nothing is shared between users.
+// Every table from `sources` to `evidence` belongs to one user and carries their
+// `userId`. Nothing in them is shared between users. The referral tables below
+// them link two users, and outlive their accounts because they record money.
 
 export const vDate = v.object({
 	/** YYYY-MM-DD */
@@ -46,6 +47,27 @@ export const vRole = v.union(
 	v.literal("contradicts"),
 );
 
+export const vFlag = v.union(
+	/** The friend paid with a card the referrer also pays with. */
+	v.literal("own_card"),
+	/** Two friends of one referrer paid with the same card. */
+	v.literal("shared_card"),
+);
+
+/**
+ * Where money is. In cents, and the same four places for one referrer and for the
+ * whole program. Only `move` in commissions.ts changes them.
+ */
+const purse = {
+	/** Earned, still inside the hold. */
+	pending: v.number(),
+	/** Past the hold, waiting for the next payout. Below zero after a late refund. */
+	ready: v.number(),
+	/** In a payout that hasn't been sent. */
+	due: v.number(),
+	paid: v.number(),
+};
+
 export default defineSchema({
 	/**
 	 * One row per person who has signed in. A copy of their Google profile,
@@ -56,6 +78,8 @@ export default defineSchema({
 		name: v.optional(v.string()),
 		email: v.optional(v.string()),
 		picture: v.optional(v.string()),
+		/** Can see and pay every referrer. Set by hand; see `users.setOwner`. */
+		owner: v.optional(v.boolean()),
 	}),
 	/** People who asked to be told when the product opens. */
 	waitlist: defineTable({
@@ -212,4 +236,127 @@ export default defineSchema({
 		.index("by_claim", ["claimId"])
 		.index("by_quote", ["quoteId"])
 		.index("by_user", ["userId"]),
+
+	/** Someone with a referral link. Kept after they leave, so the code stays theirs. */
+	referrers: defineTable({
+		userId: v.id("users"),
+		code: v.string(),
+		state: v.union(
+			v.literal("active"),
+			/** By the owner: the link is off and nothing more is earned or paid. */
+			v.literal("blocked"),
+			/** Deleted their account. */
+			v.literal("left"),
+		),
+		/** Where payouts go. */
+		paypal: v.optional(v.string()),
+		/** Why the last payout came back. Cleared when they change `paypal`. */
+		payoutProblem: v.optional(v.string()),
+		...purse,
+		/** `pending + ready + due + paid`, stored so it can be sorted by. */
+		earned: v.number(),
+		/** Friends who signed in with the link, and those who then paid. */
+		joined: v.number(),
+		subscribed: v.number(),
+	})
+		.index("by_user", ["userId"])
+		.index("by_code", ["code"])
+		.index("by_state_and_ready", ["state", "ready"])
+		.index("by_earned", ["earned"]),
+	/** One friend, tied for good to the first link they signed in with. */
+	referrals: defineTable({
+		referrerId: v.id("referrers"),
+		friendId: v.id("users"),
+		/**
+		 * SHA-256 of the friend's email, so deleting an account and coming back
+		 * doesn't earn a second half-price month.
+		 */
+		emailHash: v.optional(v.string()),
+		state: v.union(
+			v.literal("active"),
+			/** Something looks wrong. Commissions are held until the owner decides. */
+			v.literal("review"),
+			v.literal("rejected"),
+		),
+		flag: v.optional(vFlag),
+		/** Stripe's fingerprint of the first card they paid with. */
+		card: v.optional(v.string()),
+		/** Months paid so far. Decides the rate, so a gap doesn't cost anything. */
+		paidMonths: v.number(),
+		lastPaidAt: v.optional(v.number()),
+	})
+		.index("by_friend", ["friendId"])
+		.index("by_email_hash", ["emailHash"])
+		.index("by_referrer", ["referrerId"])
+		.index("by_referrer_and_card", ["referrerId", "card"])
+		.index("by_state", ["state"]),
+	/**
+	 * The ledger. An amount never changes: a refund or a dispute adds a line that
+	 * takes back, so what happened can always be read off and added up.
+	 */
+	commissions: defineTable({
+		referrerId: v.id("referrers"),
+		referralId: v.id("referrals"),
+		invoiceId: v.string(),
+		/** Cents. Below zero when it takes back. */
+		amount: v.number(),
+		state: v.union(
+			v.literal("pending"),
+			/** Like pending, but waiting for the owner as well. */
+			v.literal("held"),
+			v.literal("ready"),
+			/** In `payoutId`, whether that has been sent or not. */
+			v.literal("payout"),
+			/** Never paid, and won't be: rejected, or the referrer left. */
+			v.literal("void"),
+		),
+		readyAt: v.number(),
+		payoutId: v.optional(v.id("payouts")),
+		/** The payment that earned it. Absent on lines that correct one. */
+		payment: v.optional(
+			v.object({
+				/** What the friend paid, before tax. */
+				paid: v.number(),
+				month: v.number(),
+				rate: v.number(),
+				refunded: v.number(),
+				disputed: v.boolean(),
+			}),
+		),
+	})
+		.index("by_invoice", ["invoiceId"])
+		.index("by_referral", ["referralId"])
+		.index("by_referrer_and_state", ["referrerId", "state"])
+		.index("by_state_and_ready_at", ["state", "readyAt"])
+		.index("by_payout", ["payoutId"]),
+	payouts: defineTable({
+		referrerId: v.id("referrers"),
+		amount: v.number(),
+		/** The address when it was prepared. */
+		paypal: v.string(),
+		state: v.union(
+			v.literal("due"),
+			v.literal("paid"),
+			/** It couldn't be sent; the money went back to `ready`. */
+			v.literal("returned"),
+		),
+		settledAt: v.optional(v.number()),
+		/** PayPal's transaction ID, if the owner kept it. */
+		reference: v.optional(v.string()),
+	})
+		.index("by_state", ["state"])
+		.index("by_referrer", ["referrerId"]),
+	/** One row: the program as a whole. */
+	referralProgram: defineTable({
+		/** Off means no new links or friends. What was promised is still paid. */
+		open: v.boolean(),
+		...purse,
+		referrers: v.number(),
+		joined: v.number(),
+		subscribed: v.number(),
+		/** The nightly check that every balance equals its ledger; see audit.ts. */
+		auditedAt: v.optional(v.number()),
+		/** Referrers whose balance didn't match in the latest check. */
+		mismatches: v.optional(v.number()),
+	}),
 });

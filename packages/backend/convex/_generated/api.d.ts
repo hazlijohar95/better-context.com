@@ -9,13 +9,16 @@
  */
 
 import type * as account from "../account.js";
+import type * as audit from "../audit.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
 import type * as checks from "../checks.js";
+import type * as commissions from "../commissions.js";
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as lib_ai from "../lib/ai.js";
 import type * as lib_cite from "../lib/cite.js";
+import type * as lib_commission from "../lib/commission.js";
 import type * as lib_functions from "../lib/functions.js";
 import type * as lib_input from "../lib/input.js";
 import type * as lib_limits from "../lib/limits.js";
@@ -24,8 +27,11 @@ import type * as lib_pageText from "../lib/pageText.js";
 import type * as lib_verdict from "../lib/verdict.js";
 import type * as lib_views from "../lib/views.js";
 import type * as lib_web from "../lib/web.js";
+import type * as owner from "../owner.js";
+import type * as payouts from "../payouts.js";
 import type * as quotes from "../quotes.js";
 import type * as recheck from "../recheck.js";
+import type * as referrals from "../referrals.js";
 import type * as scripts from "../scripts.js";
 import type * as sources from "../sources.js";
 import type * as trash from "../trash.js";
@@ -41,13 +47,16 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   account: typeof account;
+  audit: typeof audit;
   auth: typeof auth;
   billing: typeof billing;
   checks: typeof checks;
+  commissions: typeof commissions;
   crons: typeof crons;
   http: typeof http;
   "lib/ai": typeof lib_ai;
   "lib/cite": typeof lib_cite;
+  "lib/commission": typeof lib_commission;
   "lib/functions": typeof lib_functions;
   "lib/input": typeof lib_input;
   "lib/limits": typeof lib_limits;
@@ -56,8 +65,11 @@ declare const fullApi: ApiFromModules<{
   "lib/verdict": typeof lib_verdict;
   "lib/views": typeof lib_views;
   "lib/web": typeof lib_web;
+  owner: typeof owner;
+  payouts: typeof payouts;
   quotes: typeof quotes;
   recheck: typeof recheck;
+  referrals: typeof referrals;
   scripts: typeof scripts;
   sources: typeof sources;
   trash: typeof trash;

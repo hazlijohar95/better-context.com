@@ -83,7 +83,8 @@ portal and Subscriptions, and read Invoices and Charges. In production, add a we
 `checkout.session.async_payment_failed`, `customer.created`, `customer.updated`, `customer.deleted`,
 `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
 `invoice.created`, `invoice.finalized`, `invoice.paid`, `invoice.payment_failed`,
-`payment_intent.succeeded`, `charge.refunded`, `charge.dispute.created`,
+`payment_intent.succeeded`, `charge.refunded`, `refund.failed`, `charge.dispute.created`,
+`charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated`,
 `radar.early_fraud_warning.created`
 
 Checkout takes promotion codes from people who have never subscribed. A coupon says what the discount
@@ -99,6 +100,33 @@ stripe promotion_codes create -d "promotion[type]=coupon" -d "promotion[coupon]=
 Turn on the [customer portal](https://dashboard.stripe.com/settings/billing/portal) with cancelling and
 changing cards. Disputes and fraud warnings are logged as errors in Convex.
 
+### Referrals
+
+Someone who comes through a referral link pays half for the first month. Checkout applies this coupon, so
+it has to exist before the backend is deployed:
+
+```sh
+stripe coupons create -d id=referral-half-first-month -d "name=Half off your first month" \
+  -d percent_off=50 -d duration=once -d "applies_to[products][0]=prod_..."
+cd packages/backend
+pnpm exec convex env set STRIPE_REFERRAL_COUPON_ID referral-half-first-month
+```
+
+The rates, the hold and the smallest payout are in `convex/lib/commission.ts`. If the price or the coupon
+changes, change `PRICE` and `FIRST_MONTH` there too: they are what the pages say.
+
+To see and pay referrers, make yourself the owner. Your user ID is in the `users` table:
+
+```sh
+pnpm exec convex data users
+pnpm exec convex run users:setOwner '{"userId":"...","owner":true}'
+```
+
+"Referral payouts" then appears in your account menu. Payouts are prepared on the 1st of each month. **Nothing
+sends money by itself**: pay each one from PayPal, then mark it paid. Two things need attention when they appear
+in the Convex logs: `Referral balance mismatch` (don't pay until it is explained) and `Referral commission
+skipped` (a payment that wasn't in US dollars).
+
 ### Extension
 
 Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick `apps/extension`. It
@@ -112,6 +140,7 @@ opens the address in `homepage_url` in its `manifest.json`; use `http://localhos
 | `pnpm build`                                       | Production builds (`.cloudflare/output`)                                          |
 | `pnpm typecheck`                                   | `tsc` in every package                                                            |
 | `pnpm check` / `pnpm format`                       | Biome lint + format                                                               |
+| `pnpm --filter @better-context/backend test`       | Referral tests, in memory, no deployment needed                                   |
 | `pnpm --filter @better-context/backend prove`      | Checks the [proofs](packages/backend/proofs) (needs Dafny)                        |
 | `pnpm --filter @better-context/web run deploy`     | `cf deploy` (same for `app`; `run` is needed because `pnpm deploy` is a built-in) |
 

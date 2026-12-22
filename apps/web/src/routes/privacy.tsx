@@ -62,6 +62,15 @@ function Privacy() {
 						history. Stripe collects your card details. We never see them.
 					</p>
 					<p>
+						<strong>Referrals</strong>, if you use them: which link you came
+						through or whom you invited, what was earned, and the PayPal address
+						you want to be paid at. The link you came through stays in your
+						browser for up to 60 days. When a referred friend first pays, we
+						compare Stripe’s reference number for the card with those of the
+						referrer and their other friends, to catch people inviting
+						themselves.
+					</p>
+					<p>
 						<strong>Technical data</strong> that comes with any web request,
 						such as your IP address, browser type and the page you asked for. It
 						is used to deliver the site and the app, keep them secure and fix
@@ -87,6 +96,11 @@ function Privacy() {
 						any of it, or share it for anyone else’s marketing.
 					</p>
 					<p>
+						People who open your referral link see your first name. If you came
+						through someone’s link, they see when you joined, how many months
+						you have paid for and what they earned, but not who you are.
+					</p>
+					<p>
 						When you check a script, all of it goes to Anthropic’s AI to find
 						its factual claims. Only searches about those claims go to a search
 						engine, never your script.
@@ -97,10 +111,10 @@ function Privacy() {
 					<p>
 						Cloudflare hosts the site and the app, and measures visits. Convex
 						stores the waitlist, app accounts and what you save. Google handles
-						sign-in. Stripe handles payments. Anthropic’s AI checks scripts, and
-						may keep what it is sent for up to 30 days. Context.dev searches the
-						web and opens the pages you save. They may process data outside your
-						country.
+						sign-in. Stripe handles payments. PayPal sends referral payouts.
+						Anthropic’s AI checks scripts, and may keep what it is sent for up
+						to 30 days. Context.dev searches the web and opens the pages you
+						save. They may process data outside your country.
 					</p>
 				</Section>
 
@@ -111,8 +125,10 @@ function Privacy() {
 						saved until you delete it. Something you remove in the app is
 						deleted for good after 30 days, except a quote or page that one of
 						your scripts still uses as a source. Deleting your account, in
-						Settings, deletes all of it straight away. Payment records are kept
-						for as long as the law requires.
+						Settings, deletes all of it straight away, except for referral and
+						payment records. We keep those for as long as the law requires. For
+						a referral they include a scrambled form of your email address, so
+						the same account can’t use an invite twice.
 					</p>
 				</Section>
 

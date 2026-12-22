@@ -110,6 +110,18 @@ export const paidMutation = customMutation(
 	}),
 );
 
+async function ownerOnly(ctx: QueryCtx): Promise<{ userId: Id<"users"> }> {
+	const { userId } = signedIn(await getAuthUserId(ctx));
+	const user = await ctx.db.get("users", userId);
+	// Looks like a page that doesn't exist, because for them it doesn't.
+	if (!user?.owner) fail("not_found", "That isn’t here.");
+	return { userId };
+}
+
+/** For whoever runs Better Context. */
+export const ownerQuery = customQuery(query, customCtx(ownerOnly));
+export const ownerMutation = customMutation(mutation, customCtx(ownerOnly));
+
 /** The document, if it is the caller's. Someone else's looks like a missing one. */
 export function mine<D extends { userId: Id<"users"> }>(
 	ctx: { userId: Id<"users"> },
