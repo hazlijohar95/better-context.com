@@ -60,6 +60,10 @@ pnpm exec convex env set ANTHROPIC_WORKSPACE_ID wrkspc_...   # only if the key i
 pnpm exec convex env set CONTEXT_DEV_API_KEY ...
 ```
 
+Script checks use Claude. `ask` in `convex/lib/ai.ts` can also ask an OpenAI or DeepSeek model, which
+needs `OPENAI_API_KEY` or `DEEPSEEK_API_KEY` set the same way. Before a check sends anyone's script to
+either, name them on the privacy page.
+
 ### Stripe
 
 There is one plan, $18 a month, and no free one. For local work use a Stripe
