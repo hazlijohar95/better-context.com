@@ -1,3 +1,4 @@
+import { useHydrated } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { joinWaitlist } from "#/server/waitlist";
 
@@ -10,6 +11,9 @@ const PROBLEM: Partial<Record<Status, string>> = {
 
 export function WaitlistForm({ id }: { id: string }) {
 	const [status, setStatus] = useState<Status>("idle");
+	// Until React takes over, a submit would be a native GET that puts the email
+	// in the URL. A disabled submit button blocks clicks and the Enter key.
+	const hydrated = useHydrated();
 	const problem = PROBLEM[status];
 
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -74,8 +78,8 @@ export function WaitlistForm({ id }: { id: string }) {
 				/>
 				<button
 					type="submit"
-					disabled={status === "sending"}
-					className="pill pill-primary h-full shrink-0 disabled:opacity-70"
+					disabled={!hydrated || status === "sending"}
+					className={`pill pill-primary h-full shrink-0 ${status === "sending" ? "opacity-70" : ""}`}
 				>
 					{status === "sending" ? "Joining…" : "Join the waitlist"}
 				</button>
