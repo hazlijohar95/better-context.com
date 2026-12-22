@@ -61,6 +61,11 @@ pnpm exec convex env set ANTHROPIC_WORKSPACE_ID wrkspc_...   # only if the key i
 pnpm exec convex env set CONTEXT_DEV_API_KEY ...
 ```
 
+A claim that rests only on the web is judged twice: a first look at the passages the search came back
+with, and the full pages. When the two disagree, the app says it isn't sure. Setting `QUICK_CHECKS` to
+`on` lets the first look answer by itself when the pages it quotes have its words, which skips the
+second. Run [`pnpm eval`](packages/backend/evals) after changing either: its last table compares both.
+
 Draft checks use Claude. `ask` in `convex/lib/ai.ts` can also ask an OpenAI or DeepSeek model, which
 needs `OPENAI_API_KEY` or `DEEPSEEK_API_KEY` set the same way. Before a check sends anyone's draft to
 either, name them on the privacy page.

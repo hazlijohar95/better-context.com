@@ -18,6 +18,12 @@ export type Checked = {
 		found?: { match: Match; words: string } | undefined;
 	}[];
 	evidence: readonly { role: Role; url?: string | undefined }[];
+	/** Two readings of the sources came to different answers. */
+	unsure?: boolean | undefined;
+	/** A page published after its source gives another figure. */
+	newer?: boolean | undefined;
+	/** The last doubt the writer settled in the line's favour. */
+	agreed?: Doubt | undefined;
 };
 
 /** The line with every quotation in its page's exact words. */
@@ -93,7 +99,12 @@ export function problemIn(claim: Checked, line: string): Problem | null {
 
 /** What is wrong with the line as it was checked, worst first. */
 export type Problem =
-	"misquoted" | "link" | "unquoted" | Exclude<Verdict, "supported">;
+	"misquoted" | "link" | "unquoted" | Doubt | Exclude<Verdict, "supported">;
+
+/** The line's sources back it, but it is worth a look. */
+export type Doubt = "unsure" | "newer";
+export const isDoubt = (standing: string): standing is Doubt =>
+	standing === "unsure" || standing === "newer";
 
 export function problemOf(claim: Checked): Problem | null {
 	const { quotations, verdict } = claim;
@@ -102,5 +113,7 @@ export function problemOf(claim: Checked): Problem | null {
 		return "misquoted";
 	if (emptyLinks(claim).length > 0) return "link";
 	if (quotations.some(({ found }) => !found)) return "unquoted";
-	return verdict === undefined || verdict === "supported" ? null : verdict;
+	if (verdict !== "supported") return verdict ?? null;
+	if (claim.unsure && !claim.agreed) return "unsure";
+	return claim.newer && claim.agreed !== "newer" ? "newer" : null;
 }

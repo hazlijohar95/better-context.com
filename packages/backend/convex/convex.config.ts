@@ -21,6 +21,8 @@ const app = defineApp({
 		OPENAI_API_KEY: v.optional(v.string()),
 		DEEPSEEK_API_KEY: v.optional(v.string()),
 		CONTEXT_DEV_API_KEY: v.string(),
+		/** "on" lets a first look answer a claim; see `checkClaim` and evals/. */
+		QUICK_CHECKS: v.optional(v.string()),
 		STRIPE_SECRET_KEY: v.string(),
 		STRIPE_WEBHOOK_SECRET: v.string(),
 		/** The monthly price, the only one the app sells. */

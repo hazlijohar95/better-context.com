@@ -109,7 +109,8 @@ function Privacy() {
 						factual claims. Then each claim goes to it with parts of the pages
 						and files that could settle it, including your own. We open the
 						links in your draft. Only searches about its claims go to a search
-						engine, never your draft or your files.
+						engine, with the sites you chose to search first or never use. Your
+						draft and your files never do.
 					</p>
 					<p>
 						Labs is separate. What you type or upload there goes to Context.dev,

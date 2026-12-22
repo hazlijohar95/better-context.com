@@ -41,6 +41,8 @@ export const vVerdict = v.union(
 	v.literal("no_source"),
 );
 
+/** Why a line its sources back is still worth a look, in the order they are asked. */
+export const vDoubt = v.union(v.literal("unsure"), v.literal("newer"));
 export const vRole = v.union(
 	v.literal("supports"),
 	v.literal("limits"),
@@ -105,6 +107,9 @@ export default defineSchema({
 		noEmail: v.optional(v.boolean()),
 		/** Has seen the tour, or closed it. It never opens by itself again. */
 		toured: v.optional(v.literal(true)),
+		/** Sites a check searches first, and ones it never uses; see `Sites`. */
+		trusted: v.optional(v.array(v.string())),
+		blocked: v.optional(v.array(v.string())),
 	}).index("by_owner", ["owner"]),
 
 	/** A page someone saved, or one a check found. */
@@ -275,6 +280,12 @@ export default defineSchema({
 		verdict: v.optional(vVerdict),
 		reason: v.optional(v.string()),
 		suggestion: v.optional(v.string()),
+		/** Two readings came to different answers; `verdict` is the fuller one's. */
+		unsure: v.optional(v.boolean()),
+		/** A newer figure than the line's, from a page published after its source. */
+		newer: v.optional(v.id("quotes")),
+		/** The last of those two they looked at and found the line right in spite of. */
+		agreed: v.optional(vDoubt),
 		/** They have seen the verdict and stand behind the line as it is. */
 		kept: v.optional(v.boolean()),
 	})

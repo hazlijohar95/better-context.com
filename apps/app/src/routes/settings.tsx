@@ -15,6 +15,7 @@ import { PrivacyLink } from "../components/front-door";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { Section } from "../components/section";
+import { Sites } from "../components/sites";
 import { type Access, useStripe } from "../lib/access";
 import { attempt } from "../lib/act";
 
@@ -49,6 +50,11 @@ function Settings() {
 					{user && user.emails !== null && (
 						<Section title="Email">
 							<Emails on={user.emails} />
+						</Section>
+					)}
+					{user && (
+						<Section title="Sites">
+							<Sites trusted={user.trusted} blocked={user.blocked} />
 						</Section>
 					)}
 					<Section title="Privacy">

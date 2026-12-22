@@ -1,19 +1,23 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import {
+	checkClaim,
+	choosePages,
 	findClaims,
-	findPages,
 	finished,
 	gather,
 	judgeClaim,
+	searchFor,
 } from "../convex/lib/check";
+import { findNewer } from "../convex/lib/newer";
 import { searchTerms } from "../convex/lib/pageText";
 import { type Found, type Page, readPage } from "../convex/lib/web";
 import { cases } from "../evals/claims";
 import { dollars, proofsFound, proofsQuoted } from "../evals/score";
 
-const { answers, results } = vi.hoisted(() => ({
+const { answers, results, searches } = vi.hoisted(() => ({
 	answers: [] as unknown[],
 	results: new Map<string, unknown[]>(),
+	searches: [] as [string, object | undefined][],
 }));
 const usage = { model: "claude-sonnet-5-5", input: 1_000_000, output: 100_000 };
 vi.mock("../convex/lib/ai", () => ({
@@ -30,12 +34,21 @@ vi.mock("../convex/lib/ai", () => ({
 }));
 vi.mock("../convex/lib/web", async (original) => ({
 	...(await original<typeof import("../convex/lib/web")>()),
-	searchWeb: async (query: string) => results.get(query) ?? [],
+	searchWeb: async (query: string, filters?: object) => {
+		searches.push([query, filters]);
+		const found = results.get(query) ?? [];
+		if (filters && "only" in filters && found.length === 0) {
+			throw new Error("Invalid domain format");
+		}
+		return found;
+	},
 	readPage: vi.fn(),
 }));
 beforeEach(() => {
 	answers.length = 0;
 	results.clear();
+	searches.length = 0;
+	vi.mocked(readPage).mockReset();
 });
 
 const page = (text: string): Page => ({
@@ -120,7 +133,8 @@ test("reads the pages that were chosen, each once", async () => {
 	results.set("b", [...site("two", 3), ...site("one", 1)]);
 	const both = { text: "x", queries: ["a", "b"] };
 	answers.push({ pages: [7, 2, 7, 99, 0] });
-	const { urls, found } = await findPages(both);
+	const found = await searchFor(both);
+	const { urls } = await choosePages(both, found);
 	// Taken in turn, and no more than five from one site.
 	expect(found.map((f) => f.url.slice(8))).toEqual([
 		"one.com/1",
@@ -142,7 +156,7 @@ test("reads the top results when choosing fails", async () => {
 	const both = { text: "x", queries: ["a", "b"] };
 	answers.push(new Error("Overloaded"), { pages: [] });
 	for (let attempt = 0; attempt < 2; attempt++) {
-		const { urls } = await findPages(both);
+		const { urls } = await choosePages(both, await searchFor(both));
 		expect(urls).toHaveLength(5);
 		expect(urls[1]).toBe("https://two.com/1");
 	}
@@ -279,6 +293,7 @@ test("one page is judged once, with every link that leads to it", async () => {
 			saved("https://c.com/p", "Pasted.", true),
 			saved("", "My file.", true),
 		],
+		Promise.resolve([]),
 	);
 	expect(pages.map(({ url, text, links }) => [url, text, links])).toEqual([
 		[
@@ -329,4 +344,168 @@ test("a search for a long line starts from what is telling in it", () => {
 		16,
 	);
 	expect(searchTerms("it is so")).toBe("it is so");
+});
+
+test("trusted sites are searched first and blocked ones never", async () => {
+	results.set("f", [
+		result("https://news.who.int/a"),
+		result("https://en.spam.com/b"),
+		result("https://notspam.com/c"),
+	]);
+	const found = await searchFor(
+		{ text: "x", queries: ["site:a.com f", "f"] },
+		{ trusted: ["who.int"], blocked: ["spam.com"] },
+	);
+	expect(searches).toEqual([
+		["f", { only: ["who.int"] }],
+		["site:a.com f", { without: ["spam.com"] }],
+		["f", { without: ["spam.com"] }],
+	]);
+	expect(found.map(({ url, trusted }) => [url, trusted])).toEqual([
+		["https://news.who.int/a", true],
+		["https://notspam.com/c", undefined],
+	]);
+});
+
+const GREW = "https://a.com/grew";
+const passages = (url: string, text: string, more: Partial<Found> = {}) => ({
+	...result(url),
+	passages: text,
+	...more,
+});
+const judgement = (
+	verdict: string,
+	quote: string,
+	role = "supports",
+	more: object = {},
+) => ({
+	verdict,
+	reason: `It is ${verdict}.`,
+	suggestion: null,
+	evidence: [evidence(quote, { role, ...more })],
+});
+
+test("a first look that its page confirms opens only that page", async () => {
+	results.set("growth", [
+		passages("https://b.com/other", "Nothing much."),
+		passages(GREW, "[Report > Growth]\n\nIt **grew** to 5 million … More."),
+	]);
+	reads({ [GREW]: "The report.\nIt grew to 5 million last year." });
+	answers.push(
+		judgement("supported", "It grew to 5 million", "supports", { page: 2 }),
+	);
+	const { result: judged, unsure } = await checkClaim(claim, [], {
+		quick: true,
+	});
+	expect(vi.mocked(readPage).mock.calls.map(([url]) => url)).toEqual([GREW]);
+	expect(unsure).toBe(false);
+	expect(judged).toMatchObject({ verdict: "supported" });
+	const [found] = judged?.findings ?? [];
+	// On the page, not in what the search said of it.
+	expect(found?.page.text.slice(found.start, found.end)).toBe(
+		"It grew to 5 million",
+	);
+	expect(found?.start).toBe(12);
+});
+
+test("a first look that can't be confirmed is only a second opinion", async () => {
+	results.set("growth", [passages(GREW, "It grew to 5 million.")]);
+	const text = "It shrank to 4 million.";
+	reads({ [GREW]: text });
+	const run = async (first: object, then: object, options = {}) => {
+		answers.push(first, then);
+		const { result: judged, unsure } = await checkClaim(claim, [], options);
+		expect(answers).toHaveLength(0);
+		return [judged?.verdict, unsure];
+	};
+	const yes = judgement("supported", "It grew to 5 million");
+	const no = judgement("contradicted", text, "contradicts");
+	expect(await run(yes, no, { quick: true })).toEqual(["contradicted", true]);
+	expect(await run(yes, no)).toEqual(["contradicted", true]);
+	// Finding nothing isn't disagreeing.
+	expect(await run(judgement("no_source", ""), no)).toEqual([
+		"contradicted",
+		false,
+	]);
+	// It never saw what the writer links to or brought, so it has no say in it.
+	answers.push(no);
+	const linked = { ...claim, cited: [GREW] };
+	const { result: judged, unsure } = await checkClaim(linked, [], {
+		quick: true,
+	});
+	expect(unsure).toBe(false);
+	expect(judged?.links).toEqual([{ url: GREW, says: "contradicts" }]);
+	answers.push(no);
+	await checkClaim(claim, [{ ...page(text), own: true }], { quick: true });
+	expect(answers).toHaveLength(0);
+});
+
+test("trusted sites that can't be searched don't stop the check", async () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	results.set("f", []);
+	results.set("site:a.com f", [result("https://a.com/x")]);
+	const found = await searchFor(
+		{ text: "x", queries: ["site:a.com f", "f"] },
+		{ trusted: ["who.int"] },
+	);
+	expect(found.map(({ url }) => url)).toEqual(["https://a.com/x"]);
+});
+
+test("a failed first look doesn't stop the check", async () => {
+	vi.spyOn(console, "warn").mockImplementation(() => {});
+	results.set("growth", [passages(GREW, "It grew to 5 million.")]);
+	reads({ [GREW]: "It grew to 5 million." });
+	answers.push(
+		new Error("Overloaded"),
+		judgement("supported", "It grew to 5 million"),
+	);
+	const { result: judged, unsure } = await checkClaim(claim, [], {
+		quick: true,
+	});
+	expect([judged?.verdict, unsure]).toEqual(["supported", false]);
+});
+
+test("a newer figure is another number, on a page that says it is newer", async () => {
+	const later = "https://a.com/later";
+	const now = "It has 7 million users now.";
+	const date = (value: string) =>
+		({ value, kind: "published", from: "page" }) as const;
+	const search = async (
+		quote: string,
+		published: string | undefined,
+		listed = "2026-06-01",
+	) => {
+		results.set("growth", [
+			passages("https://a.com/undated", now),
+			passages(later, now, { date: listed }),
+		]);
+		vi.mocked(readPage).mockResolvedValue({
+			ok: true,
+			page: {
+				...page(`Users.\n${now} Not 5 million.`),
+				url: later,
+				...(published ? { date: date(published) } : {}),
+			},
+		});
+		answers.length = 0;
+		answers.push({ newer: { result: 1, quote } });
+		return await findNewer(claim, "2025-01-31", {
+			sites: { blocked: ["spam.com"] },
+		});
+	};
+	const found = await search(now, "2026-06-01");
+	expect(searches[0]).toEqual([
+		"growth",
+		{ from: "2025-01-31", without: ["spam.com"] },
+	]);
+	expect(found?.page.text.slice(found.start, found.end)).toBe(now);
+	expect(await search("Not 5 million.", "2026-06-01")).toBeNull();
+	expect(await search("It has 8 million users.", "2026-06-01")).toBeNull();
+	// The search's date alone isn't enough, and neither is an old page's.
+	expect(await search(now, undefined)).toBeNull();
+	expect(await search(now, "2024-06-01")).toBeNull();
+	expect(await search(now, "2026-06-01", "2025-01-31")).toBeNull();
+	answers.length = 0;
+	answers.push({ newer: null });
+	expect(await findNewer(claim, "2025-01-31")).toBeNull();
 });

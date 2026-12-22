@@ -112,7 +112,7 @@ export const isSettled = (placed: readonly PlacedClaim[]): boolean =>
 
 /** The line is in the draft and its sources say what it says. */
 export const isBacked = ({ standing }: PlacedClaim): boolean =>
-	standing === "supported" || standing === "reworded";
+	standing === "supported" || standing === "reworded" || standing === "newer";
 
 /** What a check came to, such as "8 claims: 3 hold up, 5 need a change." */
 export function summary(placed: readonly PlacedClaim[]): string {
@@ -127,6 +127,8 @@ export function summary(placed: readonly PlacedClaim[]): string {
 			"need a change",
 		],
 		[count("no_source"), "has no source", "have no source"],
+		[count("unsure"), "needs a second look", "need a second look"],
+		[count("newer"), "may be out of date", "may be out of date"],
 		[count("failed"), "wasn’t checked", "weren’t checked"],
 	];
 	const said = parts.flatMap(([n, one, many]) =>

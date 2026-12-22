@@ -162,3 +162,27 @@ test("says which key is missing, and sends nothing", async () => {
 	await expect(question("deepseek-flash")).rejects.toThrow("DEEPSEEK_API_KEY");
 	expect(requests).toEqual([]);
 });
+
+test("an answer that takes too long is given up on, retries included", async () => {
+	let asked = 0;
+	vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+		asked++;
+		return new Promise((_, refuse) => {
+			init.signal?.addEventListener("abort", () =>
+				refuse(new DOMException("Aborted", "AbortError")),
+			);
+		});
+	});
+	for (const model of ["claude-sonnet-5-5", "deepseek-flash"] as const) {
+		const asking = ask({
+			schema: z.object({}),
+			system: "",
+			user: "",
+			effort: "low",
+			model,
+			timeout: 30,
+		});
+		await expect(asking).rejects.toThrow(/abort/i);
+	}
+	expect(asked).toBe(2);
+});

@@ -1,4 +1,5 @@
 import { sourcesFile } from "@better-context/backend/lib/cite";
+import { type Doubt, isDoubt } from "@better-context/backend/lib/fixes";
 import type { Span } from "@better-context/backend/lib/locate";
 import type { RefObject } from "react";
 import { claimButton, type Decide } from "../components/claim-row";
@@ -29,7 +30,7 @@ export function useDecisions({
 	beforeChange?: () => void;
 	/** Where to find the old text once it can't be put back in one press. */
 	earlier?: string;
-	keep: (claimId: Claim["_id"], kept: boolean) => void;
+	keep: (claimId: Claim["_id"], kept: boolean, doubt?: Doubt) => void;
 }): { decide: Decide; replaceSpan: (span: Span, words: string) => void } {
 	/** Edits like typing would, so ⌘Z takes it back. */
 	const replaceSpan = ({ start, end }: Span, words: string) => {
@@ -110,7 +111,8 @@ export function useDecisions({
 				if (one.span) change(one, cutRange(text, one.span), "", "Line cut");
 			},
 			keep: (one, kept) => {
-				keep(one.claim._id, kept);
+				const { claim, standing } = one;
+				keep(claim._id, kept, isDoubt(standing) ? standing : undefined);
 				if (kept) goOn(one);
 			},
 		},

@@ -216,6 +216,7 @@ export function Lines() {
 				["claim-supported", "Green", "holds up"],
 				["claim-needs_context", "Wavy", "needs a change"],
 				["claim-no_source", "Dashed", "no source found"],
+				["claim-unsure", "Double", "worth a second look"],
 			].map(([look, name, meaning]) => (
 				<li key={name}>
 					<span

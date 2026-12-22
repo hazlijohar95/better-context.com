@@ -136,15 +136,63 @@ export type Found = {
 	summary: string;
 	/** When it was published, as YYYY-MM-DD, if known. */
 	date?: string;
+	/** The parts of the page that answer the search, as Markdown. */
+	passages?: string;
+	/** On a site this person trusts. */
+	trusted?: true;
 };
 
-export async function searchWeb(query: string): Promise<Found[]> {
+/** Sites with everything under them: "bbc.com" is also news.bbc.com. */
+export type Sites = {
+	/** Searched first. */
+	trusted?: readonly string[];
+	/** Never searched. */
+	blocked?: readonly string[];
+};
+
+export const isOn = (url: string, sites: readonly string[] = []) => {
+	const host = hostOf(url);
+	return sites.some((site) => host === site || host.endsWith(`.${site}`));
+};
+
+export async function searchWeb(
+	query: string,
+	{
+		only = [],
+		without = [],
+		from,
+	}: {
+		only?: readonly string[] | undefined;
+		without?: readonly string[] | undefined;
+		/** Leaves out pages from before this day, and pages without a date. */
+		from?: string;
+	} = {},
+): Promise<Found[]> {
 	const { results } = await client().search(
-		{ query, index: { id: "web" }, limit: 8 },
+		{
+			query,
+			index: {
+				id: "web",
+				highlights: { maxCharacters: 1_500 },
+				...(only.length > 0 ? { includeDomains: [...only] } : {}),
+				...(without.length > 0 ? { excludeDomains: [...without] } : {}),
+				...(from ? { date: { from } } : {}),
+			},
+			limit: 8,
+		},
 		{ timeout: 30_000, maxRetries: 1 },
 	);
-	return results.map(({ url, title, description, published_at }) => {
-		const date = publishedDate(published_at ?? undefined)?.value;
-		return { url, title, summary: description, ...(date ? { date } : {}) };
-	});
+	return results.map(
+		({ url, title, description, published_at, highlights = [] }) => {
+			const date = publishedDate(published_at ?? undefined)?.value;
+			const passages = highlights.join("\n\n");
+			return {
+				url,
+				title,
+				summary: description,
+				...(date ? { date } : {}),
+				...(passages ? { passages } : {}),
+			};
+		},
+	);
 }
