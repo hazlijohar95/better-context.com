@@ -3,6 +3,7 @@ import {
 	FIRST_MONTH,
 	formatPrice,
 } from "@better-context/backend/lib/commission";
+import type { FailureCode } from "@better-context/backend/lib/functions";
 import { FREE_CLAIMS, PRICE } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
@@ -13,7 +14,8 @@ import {
 	useSignInWithGoogle,
 } from "@convex-dev/auth/methods/google/react";
 import { useConvexAuth, useQuery } from "convex/react";
-import { type ReactNode, useState } from "react";
+import { ConvexError } from "convex/values";
+import { Component, type ReactNode, useState } from "react";
 import welcomeWave from "wobli/icons/welcome-wave";
 import { OpenDoor, PrivacyLink } from "./components/front-door";
 import { Picture } from "./components/picture";
@@ -32,7 +34,38 @@ import { currentInvite } from "./lib/invite";
 export function AuthGate({ children }: { children: ReactNode }) {
 	const { isLoading, isAuthenticated } = useConvexAuth();
 	if (isLoading) return <Waiting />;
-	return isAuthenticated ? children : <SignIn />;
+	return isAuthenticated ? <Leaving>{children}</Leaving> : <SignIn />;
+}
+
+/**
+ * When a session ends, the server refuses the open queries just before the
+ * client knows it is signed out. This waits out that moment; `AuthGate` then
+ * shows the sign-in page in its place.
+ */
+class Leaving extends Component<{ children: ReactNode }, { error: unknown }> {
+	state: { error: unknown } = { error: null };
+
+	static getDerivedStateFromError(error: unknown) {
+		return { error };
+	}
+
+	render() {
+		const { error } = this.state;
+		if (error === null) return this.props.children;
+		if (isSignedOut(error)) return <Waiting />;
+		throw error;
+	}
+}
+
+function isSignedOut(error: unknown): boolean {
+	if (!(error instanceof ConvexError)) return false;
+	const data: unknown = error.data;
+	return (
+		typeof data === "object" &&
+		data !== null &&
+		"code" in data &&
+		data.code === ("signed_out" satisfies FailureCode)
+	);
 }
 
 export function Waiting({
@@ -101,10 +134,7 @@ function SignIn() {
 			picture={<Picture icon={welcomeWave} />}
 			inside={<Specimen />}
 		>
-			<p className="text-pretty text-kumo-subtle">
-				We check its facts, its quotes and whether its links say what you wrote,
-				before anyone else reads it.
-			</p>
+			<p className="text-kumo-subtle">We check its facts, quotes and links.</p>
 			{inApp && (
 				<Banner
 					variant="alert"
@@ -143,14 +173,14 @@ function SignIn() {
 					You’re offline. You can sign in once you’re connected again.
 				</p>
 			)}
+			{/* The invite is an offer, so its terms are here. Others see the price inside. */}
+			{invite && (
+				<p className="text-sm text-kumo-subtle">
+					{`Your first draft is free, up to ${FREE_CLAIMS} claims. After that it’s ${formatPrice(FIRST_MONTH)} for the first month if you haven’t subscribed before, then ${PRICE}.`}
+				</p>
+			)}
 			<p className="text-sm text-kumo-subtle">
-				{invite
-					? `Your first draft is free, up to ${FREE_CLAIMS} claims. After that it’s ${formatPrice(FIRST_MONTH)} for the first month if you haven’t subscribed before, then ${PRICE}.`
-					: `Your first draft is free, up to ${FREE_CLAIMS} claims, with no card. After that it’s ${PRICE}.`}
-			</p>
-			<p className="text-sm text-kumo-subtle">
-				New here? The same button makes your account. We get your name, email
-				and picture from Google, and nothing else. <PrivacyLink />
+				We only get your name, email and picture. <PrivacyLink />
 			</p>
 			{invite === null && (
 				<p className="text-sm text-kumo-subtle">

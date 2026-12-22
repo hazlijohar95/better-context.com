@@ -22,7 +22,8 @@ export function Rewrite({ from: was, to: will }: { from: string; to: string }) {
 	);
 }
 
-function Marked({
+/** Words with the ones that changed struck out or highlighted. */
+export function Marked({
 	pieces,
 	as: Tag,
 }: {

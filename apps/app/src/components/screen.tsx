@@ -121,8 +121,9 @@ export function LoadingText({ label }: { label: string }) {
 	);
 }
 
+/** Whether this person asked their device for less motion. */
+export const wantsStill = () =>
+	window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /** How to scroll something into view for someone who may not want motion. */
-export const glide = (): ScrollBehavior =>
-	window.matchMedia("(prefers-reduced-motion: reduce)").matches
-		? "auto"
-		: "smooth";
+export const glide = (): ScrollBehavior => (wantsStill() ? "auto" : "smooth");

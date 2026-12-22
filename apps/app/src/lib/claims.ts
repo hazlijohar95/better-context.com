@@ -114,6 +114,34 @@ export const isSettled = (placed: readonly PlacedClaim[]): boolean =>
 export const isBacked = ({ standing }: PlacedClaim): boolean =>
 	standing === "supported" || standing === "reworded";
 
+/** The sentences no claim covers. A claim inside one splits it in two. */
+function between(text: string, placed: readonly PlacedClaim[]): string[] {
+	const spans = placed.flatMap(({ span }) => span ?? []);
+	let from = 0;
+	const gaps: string[] = [];
+	for (const { start, end } of spans) {
+		if (start > from) gaps.push(text.slice(from, start));
+		from = Math.max(from, end);
+	}
+	gaps.push(text.slice(from));
+	return gaps
+		.flatMap((gap) => gap.split(/(?<=[.!?…])\s+|\n+/))
+		.map((sentence) => sentence.trim())
+		.filter((sentence) => /[\p{L}\p{N}]/u.test(sentence));
+}
+
+/** The text says something the check never read. Its own fixes don't count. */
+export function hasNewWords(
+	was: string,
+	text: string,
+	claims: readonly Claim[],
+): boolean {
+	const read = new Set(between(was, placeClaims(was, claims)));
+	return between(text, placeClaims(text, claims)).some(
+		(sentence) => !read.has(sentence),
+	);
+}
+
 /** What a check came to, such as "8 claims: 3 hold up, 5 need a change." */
 export function summary(placed: readonly PlacedClaim[]): string {
 	const count = (...which: Standing[]) =>

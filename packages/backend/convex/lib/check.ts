@@ -2,10 +2,12 @@ import { z } from "zod";
 import { ask, type Effort, type Model, type Usage } from "./ai";
 import { formatDate, type SourceDate } from "./cite";
 import {
+	ALIKE_IN_EVIDENCE,
 	compareQuotation,
 	isAttributed,
 	linksAt,
 	type Match,
+	nearest,
 	partsOf,
 	placeIn,
 	quotationsComeFrom,
@@ -581,7 +583,7 @@ export async function judgeClaim(
 		]),
 	];
 	const suggestion = answer.suggestion?.trim();
-	const wordings = compareQuotations(claim, pages);
+	const wordings = compareQuotations(claim, pages, findings);
 	/** The page has something on the claim, or has parts the model didn't see. */
 	const isOpen = (page: Material) =>
 		answer.evidence.some((item) => pages[item.page - 1] === page) ||
@@ -630,15 +632,40 @@ export async function judgeClaim(
 export function compareQuotations(
 	claim: Claim,
 	pages: readonly Material[],
+	findings: readonly Finding[],
 ): Wording[] {
+	// Another page can have words more like the quotation without being where it
+	// is from, so what the claim was judged on goes first.
+	const judged = findings.filter(({ role }) => role !== "limits");
 	return (claim.quotations ?? []).flatMap((said) => {
 		const found = pages.flatMap((page) => {
 			const place = compareQuotation(page.text, said);
 			return place ? [{ ...place, page, said }] : [];
 		});
 		// Pages come with the writer's own links first, so a tie goes to those.
-		return found.find((one) => one.match === "exact") ?? found[0] ?? [];
+		return (
+			found.find((one) => one.match === "exact") ??
+			found.find((one) => judged.some(({ page }) => page === one.page)) ??
+			judged.flatMap((finding) => nearIn(finding, said))[0] ??
+			found[0] ??
+			[]
+		);
 	});
+}
+
+/** Where a passage quoted as evidence has the quotation in other words. */
+function nearIn({ page, start, end }: Finding, said: string): Wording[] {
+	const place = nearest(page.text.slice(start, end), said, ALIKE_IN_EVIDENCE);
+	if (!place) return [];
+	return [
+		{
+			start: start + place.start,
+			end: start + place.end,
+			match: "differs",
+			page,
+			said,
+		},
+	];
 }
 
 function linkSays(

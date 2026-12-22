@@ -50,6 +50,10 @@ The sign-in screen only hides the app. Every public Convex function that touches
 with `userQuery`, `userMutation`, `userAction` or `paidMutation` from `convex/lib/functions.ts`, which
 take the user from the session.
 
+To skip Google in local work, open http://localhost:3101/__dev/sign-in. It signs you in as a test user,
+exists only in the dev server and refuses any deployment that isn't on this machine
+(`apps/app/dev-sign-in.ts`).
+
 ### Claude and context.dev
 
 Keys live in the Convex deployment, never in the browser or the Workers:

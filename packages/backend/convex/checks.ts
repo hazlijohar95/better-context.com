@@ -70,7 +70,7 @@ export const start = userMutation({
 		if (busy) return;
 		await requireCheck(ctx, script);
 		await spend(ctx, "check", ctx.userId, "That’s a lot of checks today.");
-		await keepVersion(ctx, script, args.body, "check");
+		const version = await keepVersion(ctx, script, args.body, "check");
 		const run = (script.check?.run ?? 0) + 1;
 		const revision =
 			script.body === args.body ? script.revision : script.revision + 1;
@@ -78,7 +78,12 @@ export const start = userMutation({
 			body: args.body,
 			revision,
 			updatedAt: Date.now(),
-			check: { run, revision, state: "spotting" },
+			check: {
+				run,
+				revision,
+				state: "spotting",
+				...(version ? { version } : {}),
+			},
 		});
 		await note(ctx, ctx.userId, "checked", script._id);
 		const job = { scriptId: script._id, run };
@@ -334,8 +339,7 @@ export const spotted = internalMutation({
 		const { skipped, left } = await addClaims(ctx, script, args);
 		await ctx.db.patch("scripts", script._id, {
 			check: {
-				run: args.run,
-				revision: script.check.revision,
+				...script.check,
 				state: "spotted",
 				...(skipped > 0 ? { skipped } : {}),
 				...(left > 0 ? { left } : {}),

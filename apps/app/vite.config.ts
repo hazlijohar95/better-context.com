@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import { devSignIn } from "./dev-sign-in.ts";
 
 const appDir = fileURLToPath(new URL(".", import.meta.url));
 const backendDir = fileURLToPath(
@@ -44,6 +45,7 @@ export default defineConfig(async ({ command, mode }) => {
 	return {
 		resolve: { tsconfigPaths: true },
 		plugins: [
+			devSignIn(backendDir),
 			cloudflare({ viteEnvironment: { name: "ssr" }, inspectorPort: 9241 }),
 			tailwindcss(),
 			tanstackStart(),

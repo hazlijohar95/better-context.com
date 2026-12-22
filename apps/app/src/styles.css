@@ -127,8 +127,80 @@
 			transform: translateY(6px);
 		}
 	}
+	/* On the sign-in page the highlighter is drawn over the words, in order. */
+	.specimen-found .marker {
+		background: linear-gradient(var(--color-marker) 0 0) no-repeat 0 0 / 100%
+			100%;
+		animation: marker-drawn 0.5s 0.5s ease-out backwards;
+	}
+	.specimen-found .marker:nth-of-type(2) {
+		animation-delay: 0.8s;
+	}
+	.specimen-found .marker:nth-of-type(3) {
+		animation-delay: 1.1s;
+	}
+	@keyframes marker-drawn {
+		from {
+			background-size: 0% 100%;
+		}
+	}
+	/* The new draft screen: light from behind the box, which settles into place. */
+	.draft-glow {
+		background: radial-gradient(
+				60rem 30rem at 50% 24rem,
+				color-mix(in srgb, var(--color-marker) 55%, transparent),
+				transparent 70%
+			)
+			var(--color-kumo-base);
+	}
+	.draft-settles {
+		animation: draft-settles 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	@keyframes draft-settles {
+		from {
+			opacity: 0;
+			transform: translateY(14px) scale(0.985);
+		}
+	}
+	/* A line drawn under a claim as it is found, across every row it runs over. */
+	.claim-drawn {
+		padding-bottom: 6px;
+		box-decoration-break: slice;
+		-webkit-box-decoration-break: slice;
+		mask: linear-gradient(#000 0 0) no-repeat 0 0 / 100% 100%;
+		animation: claim-drawn 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	/* A line that was just put right shows where it changed, then settles. */
+	.line-changed {
+		animation: line-changed 1.6s ease-out;
+	}
+	@keyframes line-changed {
+		from {
+			background-color: var(--color-marker);
+		}
+	}
+	@keyframes claim-drawn {
+		from {
+			mask-size: 0% 100%;
+		}
+	}
+	.quote-floats {
+		animation: quote-floats 7s ease-in-out infinite alternate;
+	}
+	@keyframes quote-floats {
+		from {
+			transform: translateY(-6px) rotate(-2deg);
+		}
+		to {
+			transform: translateY(6px) rotate(2deg);
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
-		.claim-arrives {
+		.quote-floats,
+		.draft-settles,
+		.claim-arrives,
+		.claim-drawn,
+		.specimen-found .marker {
 			animation: none;
 		}
 	}
@@ -145,6 +217,22 @@
 :is(aside, [data-sidebar], li) > :is(a, button):focus-visible,
 [data-pane] button[aria-expanded]:focus-visible {
 	outline-offset: -2px;
+}
+
+/* The sidebar stays quiet: one soft line, and only the open page's icon is dark.
+   A tick keeps its colour, because it says something. */
+[data-sidebar="content-container"] {
+	border-color: var(--color-kumo-hairline);
+}
+[data-sidebar] [data-sidebar="menu-button"][data-kumo-component] {
+	border-radius: 10px;
+}
+[data-sidebar="menu-button"] svg:not([class*="text-"]) {
+	color: var(--text-color-kumo-subtle);
+	opacity: 1;
+}
+[data-sidebar="menu-button"][data-active] svg:not([class*="text-"]) {
+	color: var(--text-color-kumo-default);
 }
 
 /* Kumo's components in the brand's colours. What isn't here is Kumo's own.

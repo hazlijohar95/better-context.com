@@ -1,5 +1,13 @@
 import { Wordmark } from "@better-context/brand/logo";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
+
+// Drawn with WebGL, which nobody who is signed in needs to download.
+const Backdrop = lazy(async () => ({
+	default: (await import("./backdrop")).Backdrop,
+}));
+const QuoteMark = lazy(async () => ({
+	default: (await import("./backdrop")).QuoteMark,
+}));
 
 /** The page before the app: subscribing. */
 export function FrontDoor({
@@ -50,14 +58,18 @@ export function OpenDoor({
 			</div>
 			<section
 				aria-label="An example of what a check finds"
-				className="flex flex-col items-center justify-center gap-4 border-kumo-hairline bg-kumo-canvas px-4 py-12 max-lg:border-t lg:border-l lg:px-10"
+				className="relative isolate flex flex-col items-center justify-center overflow-hidden bg-marker px-4 py-28 sm:py-40 lg:px-10"
 			>
-				<div className="w-full max-w-md rounded-xl bg-kumo-base p-6 shadow-sm ring ring-kumo-hairline sm:p-8">
-					{inside}
+				<Suspense fallback={null}>
+					<Backdrop />
+				</Suspense>
+				<div className="relative w-full max-w-md">
+					<Suspense fallback={null}>
+						<QuoteMark className="-top-20 -left-2 rotate-180 sm:-top-32 sm:-left-20" />
+						<QuoteMark className="-right-2 -bottom-20 sm:-right-20 sm:-bottom-32" />
+					</Suspense>
+					<div className="relative">{inside}</div>
 				</div>
-				<p className="text-center text-sm text-kumo-subtle">
-					An example draft. The letter it quotes is real.
-				</p>
 			</section>
 		</main>
 	);

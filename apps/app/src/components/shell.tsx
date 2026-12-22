@@ -18,7 +18,6 @@ import {
 	HandCoinsIcon,
 	QuestionIcon,
 	SignOutIcon,
-	UserIcon,
 	UserPlusIcon,
 	WarningIcon,
 	WifiSlashIcon,
@@ -80,7 +79,7 @@ function Places() {
 
 	return (
 		<Sidebar aria-label="Main">
-			<Sidebar.Header className="h-12">
+			<Sidebar.Header className="h-12 border-b-0">
 				<Wordmark className="mx-2 h-6" />
 			</Sidebar.Header>
 			<Sidebar.Content>
@@ -92,7 +91,7 @@ function Places() {
 						<Sidebar.MenuButton
 							href="/scripts"
 							icon={FileTextIcon}
-							active={pathname === "/scripts"}
+							active={pathname === "/scripts" || pathname === "/scripts/new"}
 						>
 							Drafts
 						</Sidebar.MenuButton>
@@ -132,7 +131,7 @@ function Places() {
 					</Sidebar.Group>
 				)}
 			</Sidebar.Content>
-			<Sidebar.Footer className="h-auto flex-col items-stretch gap-1 py-2">
+			<Sidebar.Footer className="h-auto flex-col items-stretch gap-1 border-t-0 px-3.5! py-3">
 				<Used />
 				<Sidebar.Menu>
 					<Sidebar.MenuButton
@@ -224,18 +223,22 @@ function Account() {
 	const user = useQuery(api.users.current);
 	const { signOut } = useAuthActions();
 	const navigate = useNavigate();
+	const name = user?.name ?? user?.email ?? "Account";
 	return (
 		<DropdownMenu>
 			<DropdownMenu.Trigger
 				render={
 					<Button
 						variant="ghost"
-						icon={UserIcon}
-						className="w-full justify-start"
+						className="w-full justify-start gap-2 rounded-[10px] px-2 text-sm hover:bg-(--sidebar-active-bg)"
 					>
-						<span className="truncate">
-							{user?.name ?? user?.email ?? "Account"}
+						<span
+							aria-hidden="true"
+							className="grid size-6 shrink-0 place-items-center rounded-full bg-kumo-fill text-xs font-medium text-kumo-default"
+						>
+							{name.charAt(0).toUpperCase()}
 						</span>
+						<span className="truncate">{name}</span>
 					</Button>
 				}
 			/>
@@ -310,6 +313,7 @@ function FreeNotice({ free }: { free: NonNullable<Access["free"]> }) {
 	const used = free.scriptId !== null && (free.left === 0 || !here);
 	// The first screen says it itself, and the example doesn't touch it.
 	if (!used && !pathname.startsWith("/scripts/")) return null;
+	if (!used && pathname === "/scripts/new") return null;
 	if (pathname === "/example") return null;
 	return (
 		<Notice>

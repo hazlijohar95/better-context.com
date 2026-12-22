@@ -47,6 +47,12 @@ export function useCanWork(): boolean {
 	return useAccess().state === "active";
 }
 
+/** Whether a new draft can be started: with a plan, or while the first is free. */
+export function useCanStart(): boolean {
+	const { free } = useAccess();
+	return useCanWork() || free?.scriptId === null;
+}
+
 export const NEEDS_PLAN = "Subscribe to save and check";
 const EXAMPLE = "This is an example. You can do this in a draft of yours";
 const OFFLINE = "You’re offline. Reading pages and checking need a connection";

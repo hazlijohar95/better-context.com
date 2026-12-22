@@ -104,8 +104,9 @@ export async function keepVersion(
 		.withIndex("by_script", (q) => q.eq("scriptId", script._id))
 		.order("desc")
 		.first();
-	if (body.trim() === "" || latest?.body === body) return;
-	await ctx.db.insert("scriptVersions", {
+	if (latest?.body === body) return latest._id;
+	if (body.trim() === "") return undefined;
+	return await ctx.db.insert("scriptVersions", {
 		userId: script.userId,
 		scriptId: script._id,
 		body,
@@ -183,6 +184,16 @@ export const setCaption = userMutation({
 		await ctx.db.patch("scripts", script._id, {
 			caption: args.text.trim() ? args.text : undefined,
 		});
+	},
+});
+
+/** The text the last check read, to tell what was written since. */
+export const checkedText = userQuery({
+	args: { scriptId: v.id("scripts") },
+	handler: async (ctx, args) => {
+		const { check } = mine(ctx, await ctx.db.get("scripts", args.scriptId));
+		if (!check?.version) return null;
+		return (await ctx.db.get("scriptVersions", check.version))?.body ?? null;
 	},
 });
 

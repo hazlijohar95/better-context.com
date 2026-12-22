@@ -567,3 +567,28 @@ test("a subscriber sees what is left, and when it starts again", async () => {
 	expect(access.claims).toBeNull();
 	expect(access.free?.left).toBe(FREE_CLAIMS);
 });
+
+test("remembers the text the last check read, whatever is written after", async () => {
+	const { person, start, spot } = await setUp();
+	const ann = await person("ann", "active");
+	const claims = lines(2);
+	const body = draftOf(claims);
+	const scriptId = await start(ann, body);
+	const read = () => ann.as.query(api.scripts.checkedText, { scriptId });
+	expect(await read()).toBe(body);
+	await spot(scriptId, claims);
+	expect(
+		await ann.as.mutation(api.scripts.save, {
+			scriptId,
+			body: "Something else.",
+			from: 0,
+			replacing: "fix",
+		}),
+	).toMatchObject({ saved: true });
+	expect(await read()).toBe(body);
+
+	const bob = await person("bob", "active");
+	await expect(
+		bob.as.query(api.scripts.checkedText, { scriptId }),
+	).rejects.toThrow();
+});

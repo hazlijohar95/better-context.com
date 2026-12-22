@@ -5,6 +5,7 @@ import {
 	backedLines,
 	type Claim,
 	fixFor,
+	hasNewWords,
 	needsYou,
 	placeClaims,
 	summary,
@@ -126,4 +127,25 @@ test("a private file never reaches what is published", () => {
 	);
 	const sources = publicSources(backedLines([placed]));
 	expect(sources.map((cite) => cite.publisher)).toEqual(["Acme"]);
+});
+
+test("knows the writer's own words from what the check read", () => {
+	const claims = [
+		claim("Jars were 5,000 years old.", {
+			verdict: "contradicted",
+			suggestion: "Jars were 3,000 years old.",
+		}),
+		claim("Bees never sleep", { verdict: "no_source" }),
+	];
+	const was =
+		"I like honey. Jars were 5,000 years old. Bees never sleep, I think.";
+	const now = (text: string) => hasNewWords(was, text, claims);
+	expect(now(was)).toBe(false);
+	// The check's own wording, and a line taken out.
+	expect(now(was.replace("5,000", "3,000"))).toBe(false);
+	expect(now(was.replace("Jars were 5,000 years old. ", ""))).toBe(false);
+	// New words, fewer words, and a sentence added.
+	expect(now(was.replace("5,000", "4,000"))).toBe(true);
+	expect(now(was.replace("5,000 years ", ""))).toBe(true);
+	expect(now(`${was}\n\nIt never spoils.`)).toBe(true);
 });
