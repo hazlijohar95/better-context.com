@@ -245,7 +245,7 @@ export function Cast() {
 				</button>
 			</div>
 
-			<p className="mx-auto mt-6 max-w-[1024px] px-6 text-center text-fine text-ink-3">
+			<p className="mx-auto mt-6 max-w-[1024px] px-6 text-center text-fine text-ink-2">
 				* User. Every review here is from the founder, who is, for now,
 				better-context.com’s only user. Real users coming soon.
 			</p>

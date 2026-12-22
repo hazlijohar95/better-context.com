@@ -1,6 +1,7 @@
 import { api } from "@better-context/backend/api";
 import { formatDay } from "@better-context/backend/lib/cite";
 import { FREE_CLAIMS, PRICE } from "@better-context/backend/lib/plan";
+import { Wordmark } from "@better-context/brand/logo";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
@@ -79,7 +80,7 @@ function Places() {
 	return (
 		<Sidebar aria-label="Main">
 			<Sidebar.Header className="h-12">
-				<span className="px-2 font-semibold">Better Context</span>
+				<Wordmark className="mx-2 h-6" />
 			</Sidebar.Header>
 			<Sidebar.Content>
 				<Sidebar.Group>

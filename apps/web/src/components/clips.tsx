@@ -49,7 +49,7 @@ function Phone() {
 	return (
 		<figure
 			aria-label="Preview of a vertical evidence clip"
-			className="clip-phone relative h-[600px] w-[290px] rounded-[52px] bg-[#1d1d1f] p-[11px] shadow-[0_0_120px_-20px_rgba(207,228,253,0.22),0_0_0_1px_rgba(255,255,255,0.14),inset_0_0_0_1.5px_rgba(255,255,255,0.16)]"
+			className="clip-phone relative h-[600px] w-[290px] rounded-[52px] bg-ink p-[11px] shadow-[0_0_120px_-20px_rgba(207,228,253,0.22),0_0_0_1px_rgba(255,255,255,0.14),inset_0_0_0_1.5px_rgba(255,255,255,0.16)]"
 		>
 			<div className="clip-screen relative h-full w-full overflow-hidden rounded-[42px] bg-graphite">
 				<div
@@ -60,7 +60,9 @@ function Phone() {
 				<Scene className="clip-s1">
 					<Meta>YouTube Official Blog · 6 Feb 2024</Meta>
 					<Figure>70B+</Figure>
-					<p className="mt-1 text-caption text-[#a1a1a6]">daily Shorts views</p>
+					<p className="mt-1 text-caption text-night-ink-2">
+						daily Shorts views
+					</p>
 					<Excerpt markerClass="clip-m1">
 						Shorts is averaging over 70 billion daily views
 					</Excerpt>
@@ -69,7 +71,9 @@ function Phone() {
 				<Scene className="clip-s2">
 					<Meta>YouTube Official Blog · 18 Jun 2025</Meta>
 					<Figure>200B+</Figure>
-					<p className="mt-1 text-caption text-[#a1a1a6]">daily Shorts views</p>
+					<p className="mt-1 text-caption text-night-ink-2">
+						daily Shorts views
+					</p>
 					<Excerpt markerClass="clip-m2">
 						YouTube Shorts are now averaging over 200 billion daily views!
 					</Excerpt>
@@ -99,12 +103,12 @@ function Phone() {
 							className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/20"
 						>
 							<span
-								className={`clip-seg clip-seg${n} block h-full rounded-full bg-[#f5f5f7]`}
+								className={`clip-seg clip-seg${n} block h-full rounded-full bg-night-ink`}
 							/>
 						</span>
 					))}
 				</div>
-				<p className="absolute inset-x-6 top-9 text-[0.625rem] font-medium tracking-wide text-[#86868b] uppercase">
+				<p className="absolute inset-x-6 top-9 text-[0.625rem] font-medium tracking-wide text-night-ink-2 uppercase">
 					Sources in description
 				</p>
 			</div>
@@ -130,7 +134,7 @@ function Scene({
 
 function Meta({ children }: { children: string }) {
 	return (
-		<p className="text-[0.625rem] font-medium tracking-wide text-[#86868b] uppercase">
+		<p className="text-[0.625rem] font-medium tracking-wide text-night-ink-2 uppercase">
 			{children}
 		</p>
 	);
@@ -138,7 +142,7 @@ function Meta({ children }: { children: string }) {
 
 function Figure({ children }: { children: string }) {
 	return (
-		<p className="mt-4 text-[4.5rem] leading-[0.95] font-bold tracking-[-0.045em] text-paper">
+		<p className="mt-4 text-[4.5rem] leading-[0.95] font-bold tracking-[-0.045em] text-night-ink">
 			{children}
 		</p>
 	);
@@ -152,7 +156,7 @@ function Excerpt({
 	children: string;
 }) {
 	return (
-		<blockquote className="mt-8 -rotate-1 rounded-md bg-paper p-4 font-serif text-[0.9375rem] leading-snug text-graphite shadow-[0_20px_40px_-12px_rgba(0,0,0,0.6)]">
+		<blockquote className="mt-8 -rotate-1 rounded-md bg-canvas-2 p-4 font-serif text-[0.9375rem] leading-snug text-graphite shadow-[0_20px_40px_-12px_rgba(0,0,0,0.6)]">
 			“<span className={`clip-marker ${markerClass}`}>{children}</span>”
 		</blockquote>
 	);

@@ -1,3 +1,4 @@
+import { COLORS as BRAND } from "@better-context/brand/colors";
 import type { Scene } from "./scenes";
 
 // Draws any moment of a clip. The preview and the exported file both use this,
@@ -12,12 +13,12 @@ export const SANS =
 	'-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
 export const SERIF = 'ui-serif, "New York", Georgia, "Times New Roman", serif';
 const COLORS = {
-	back: "#111113",
+	back: BRAND.graphite,
 	grid: "rgba(255,255,255,0.05)",
-	muted: "#a1a1a6",
-	light: "#ffffff",
-	ink: "#111113",
-	marker: "#cfe4fd",
+	muted: BRAND["night-ink-2"],
+	light: BRAND.canvas,
+	ink: BRAND.graphite,
+	marker: BRAND.marker,
 };
 
 export type Context = CanvasRenderingContext2D;
