@@ -95,6 +95,11 @@
 		text-decoration-color: var(--color-kumo-warning);
 		text-decoration-style: wavy;
 	}
+	.claim-unsure,
+	.claim-newer {
+		text-decoration-color: var(--color-kumo-warning);
+		text-decoration-style: double;
+	}
 	.claim-contradicted,
 	.claim-misquoted,
 	.claim-link {

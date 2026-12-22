@@ -21,6 +21,13 @@ export function settle(proposed: Verdict, located: readonly Role[]): Verdict {
 	}
 }
 
+/**
+ * Whether two readings of a claim came to different answers. One that settled
+ * nothing doesn't disagree with one that did.
+ */
+export const disagree = (one: Verdict, other: Verdict): boolean =>
+	one !== other && one !== "no_source" && other !== "no_source";
+
 const numbers = (text: string): string[] =>
 	(text.match(/\d[\d,.]*/g) ?? []).map((n) =>
 		n.replace(/[,.]+$/, "").replaceAll(",", ""),
@@ -37,6 +44,16 @@ export function lacksFigures(page: string, claim: string): boolean {
 	const there = new Set(numbers(page));
 	return figures.length > 0 && figures.every((n) => !there.has(n));
 }
+
+const YEAR = /\b(19|20)\d\d\b/;
+
+/** Whether a line gives a figure as if it holds now, so a newer one may exist. */
+export const canAge = (line: string): boolean =>
+	numbers(line).length > 0 && !YEAR.test(line);
+
+/** Whether some words have a number that the line doesn't. */
+export const hasOtherNumbers = (words: string, line: string): boolean =>
+	!numbersComeFrom(words, [line]);
 
 /**
  * Whether every number in a suggested wording appears in the material it was

@@ -6,7 +6,8 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server";
 import { emailWorks } from "./lib/email";
-import { userMutation } from "./lib/functions";
+import { fail, userMutation } from "./lib/functions";
+import { parseLink } from "./lib/input";
 
 const method = v.object({
 	name: v.literal("google"),
@@ -64,6 +65,43 @@ export const endTour = userMutation({
 	returns: v.null(),
 	handler: async (ctx) => {
 		await ctx.db.patch("users", ctx.userId, { toured: true });
+		return null;
+	},
+});
+
+/** What Context.dev takes in one search. */
+const MAX_SITES = 100;
+/** One it would refuse, such as "a..com", would fail every search. */
+const SITE =
+	/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+(xn--[a-z0-9-]*[a-z0-9]|[a-z]{2,})$/;
+
+/** Trusts a site, blocks it, or with null does neither again. */
+export const setSite = userMutation({
+	args: {
+		/** Its address, or that of any page on it. */
+		site: v.string(),
+		as: v.union(v.literal("trusted"), v.literal("blocked"), v.null()),
+	},
+	returns: v.null(),
+	handler: async (ctx, args) => {
+		const link = parseLink(args.site.trim());
+		if (link.kind !== "link" || !SITE.test(link.host)) {
+			return fail("refused", "Type a site’s address, such as who.int.");
+		}
+		const user = await ctx.db.get("users", ctx.userId);
+		const others = (sites: string[] = []) =>
+			sites.filter((site) => site !== link.host);
+		const lists = {
+			trusted: others(user?.trusted),
+			blocked: others(user?.blocked),
+		};
+		if (args.as) {
+			if (lists[args.as].length >= MAX_SITES) {
+				fail("refused", `A list can have up to ${MAX_SITES} sites.`);
+			}
+			lists[args.as].push(link.host);
+		}
+		await ctx.db.patch("users", ctx.userId, lists);
 		return null;
 	},
 });

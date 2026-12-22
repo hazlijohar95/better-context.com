@@ -37,6 +37,9 @@ function editQuote(
 		if (!value) continue;
 		const claims = value.map((claim) => ({
 			...claim,
+			...(claim.newer?._id === quoteId
+				? { newer: edit(claim.newer) ?? { ...claim.newer, kept: false } }
+				: {}),
 			evidence: claim.evidence.map((quote) =>
 				quote._id === quoteId
 					? (edit(quote) ?? { ...quote, kept: false })
@@ -65,13 +68,15 @@ export const useKeepQuote = () =>
 
 export const useKeepLine = () =>
 	useMutation(api.checks.keep).withOptimisticUpdate(
-		(store, { claimId, kept }) => {
+		(store, { claimId, kept, doubt }) => {
+			const answer =
+				kept && doubt ? { agreed: doubt } : { kept, agreed: undefined };
 			for (const { args, value } of store.getAllQueries(api.scripts.claims)) {
 				store.setQuery(
 					api.scripts.claims,
 					args,
 					value?.map((claim) =>
-						claim._id === claimId ? { ...claim, kept } : claim,
+						claim._id === claimId ? { ...claim, ...answer } : claim,
 					),
 				);
 			}

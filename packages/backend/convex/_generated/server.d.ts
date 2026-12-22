@@ -39,6 +39,7 @@ type Env = {
   readonly CONTEXT_DEV_API_KEY: string;
   readonly DEEPSEEK_API_KEY: string | undefined;
   readonly OPENAI_API_KEY: string | undefined;
+  readonly QUICK_CHECKS: string | undefined;
   readonly SITE_URL: string;
   readonly STRIPE_PRICE_ID: string;
   readonly STRIPE_REFERRAL_COUPON_ID: string;

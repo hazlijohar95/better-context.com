@@ -24,6 +24,7 @@ import { ClearRuns, useLatestRuns } from "../components/labs/runs";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { Section } from "../components/section";
+import { Sites } from "../components/sites";
 import { type Access, useLabCredits, useStripe } from "../lib/access";
 import { attempt, download, fileName } from "../lib/act";
 import { everything } from "../lib/take-out";
@@ -67,6 +68,11 @@ function Settings() {
 					{user && user.emails !== null && (
 						<Section title="Email">
 							<Emails on={user.emails} />
+						</Section>
+					)}
+					{user && (
+						<Section title="Sites">
+							<Sites trusted={user.trusted} blocked={user.blocked} />
 						</Section>
 					)}
 					<Section title="Privacy">

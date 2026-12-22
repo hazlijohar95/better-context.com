@@ -164,8 +164,11 @@ function Editor({ script }: { script: Script }) {
 		locked: editing.conflict !== null,
 		beforeChange: () => editing.replaceBecause("fix"),
 		earlier: "What it said before is in Earlier versions.",
-		keep: (claimId, kept) =>
-			void attempt("That wasn’t saved", keepLine({ claimId, kept })),
+		keep: (claimId, kept, doubt) =>
+			void attempt(
+				"That wasn’t saved",
+				keepLine({ claimId, kept, ...(doubt ? { doubt } : {}) }),
+			),
 	});
 
 	const reason = blocked

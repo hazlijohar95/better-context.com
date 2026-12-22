@@ -36,5 +36,11 @@ Reading the tables:
   misleading in them, flagged by both graders, with those flagged by either in
   brackets. The graders are also being compared, so read what they flagged.
 - **misquoted**: quotes that weren't on their page. The product drops them.
+- **First look**: claims are also judged by the passages the search came back
+  with. If that differs from the full answer the app says it is **unsure**, so
+  count how many of those had a wrong verdict: a doubt about a right one costs the
+  writer time. **settled** means the pages it quotes have its words. Set
+  `QUICK_CHECKS=on` only if the row for "on" is as right as the one for "off", has
+  no more wrongly supported claims, and is faster.
 - **$ per 100 claims**: judging only, at list price. 100 claims is a customer's
   monthly allowance.

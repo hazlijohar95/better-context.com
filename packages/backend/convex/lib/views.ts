@@ -1,4 +1,4 @@
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { Citable } from "./cite";
 import type { Checked } from "./fixes";
@@ -80,25 +80,30 @@ export async function claimView(
 		queries: _queries,
 		nearby: _nearby,
 		given: _given,
+		newer,
 		...claim
 	}: Doc<"claims">,
 ) {
+	const shown = async (quoteId: Id<"quotes">) => {
+		const quote = await ctx.db.get("quotes", quoteId);
+		const source = quote && (await ctx.db.get("sources", quote.sourceId));
+		return quote && source ? quoteView(source, quote) : null;
+	};
 	const rows = await ctx.db
 		.query("evidence")
 		.withIndex("by_claim", (q) => q.eq("claimId", claim._id))
 		.take(20);
 	const quotes = await Promise.all(
 		rows.map(async ({ role, said, match, quoteId }) => {
-			const quote = await ctx.db.get("quotes", quoteId);
-			const source = quote && (await ctx.db.get("sources", quote.sourceId));
-			return quote && source
-				? { role, said, match, ...quoteView(source, quote) }
-				: null;
+			const quote = await shown(quoteId);
+			return quote && { role, said, match, ...quote };
 		}),
 	);
 	const found = quotes.filter((quote) => quote !== null);
+	const newerQuote = newer && (await shown(newer));
 	return {
 		...claim,
+		...(newerQuote ? { newer: newerQuote } : {}),
 		links: claim.links ?? [],
 		quotations: (claim.quotations ?? []).map((said) => {
 			const row = found.find((quote) => quote.said === said);
@@ -124,5 +129,8 @@ export function checked(claim: ClaimView): Checked {
 			found: found && { match: found.match, words: found.quote.cite.text },
 		})),
 		evidence: claim.evidence.map(({ role, cite }) => ({ role, url: cite.url })),
+		unsure: claim.unsure,
+		newer: claim.newer !== undefined,
+		agreed: claim.agreed,
 	};
 }

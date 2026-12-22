@@ -3,17 +3,18 @@ import { type Infer, type ObjectType, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
+	env,
 	internalAction,
 	internalMutation,
 	internalQuery,
 	type MutationCtx,
+	type QueryCtx,
 } from "./_generated/server";
 import { note } from "./events";
 import {
 	type Claim,
+	checkClaim,
 	findClaims,
-	gather,
-	judgeClaim,
 	MAX_LINKS,
 	type Material,
 } from "./lib/check";
@@ -32,17 +33,18 @@ import { MAX_SCRIPT, parseLink } from "./lib/input";
 import { shelve } from "./lib/library";
 import { spend } from "./lib/limits";
 import { locate, locator } from "./lib/locate";
+import { isFresh } from "./lib/newer";
 import { coverage, searchTerms } from "./lib/pageText";
 import { CLAIMS_AT_ONCE } from "./lib/plan";
-import { settle } from "./lib/verdict";
+import { canAge, settle } from "./lib/verdict";
 import { checked, claimView } from "./lib/views";
-import { hostOf } from "./lib/web";
+import { hostOf, isOn, type Sites } from "./lib/web";
 import { reportJob } from "./problems";
 import { quoteAt } from "./quotes";
-import { vBlock, vDate, vLinkSays, vRole, vVerdict } from "./schema";
+import { vBlock, vDate, vDoubt, vLinkSays, vRole, vVerdict } from "./schema";
 import { keepVersion, MOST_CLAIMS } from "./scripts";
 import { saveLink } from "./sources";
-import { work } from "./work";
+import { background, work } from "./work";
 
 // Checking a script: one job finds the claims, then each claim is its own job
 // (search, read, compare). Progress is written as it happens, so finished claims
@@ -138,6 +140,9 @@ export const give = paidMutation({
 			verdict: undefined,
 			reason: undefined,
 			suggestion: undefined,
+			unsure: undefined,
+			newer: undefined,
+			agreed: undefined,
 			kept: undefined,
 			unopened: undefined,
 			links: links?.map(({ url }) => ({ url })),
@@ -164,14 +169,25 @@ async function reworded(ctx: MutationCtx, claim: Doc<"claims">, line: string) {
 	};
 }
 
-/** Leaves a line as it is despite its verdict, or takes that back. */
+/** Leaves a line as it is despite what we found, or takes that back. */
 export const keep = userMutation({
-	args: { claimId: v.id("claims"), kept: v.boolean() },
+	args: {
+		claimId: v.id("claims"),
+		kept: v.boolean(),
+		/** What they settled, when its sources do back the line. */
+		doubt: v.optional(vDoubt),
+	},
 	returns: v.null(),
 	handler: async (ctx, args) => {
 		const claim = mine(ctx, await ctx.db.get("claims", args.claimId));
 		if (claim.status === "done") {
-			await ctx.db.patch("claims", claim._id, { kept: args.kept || undefined });
+			await ctx.db.patch(
+				"claims",
+				claim._id,
+				args.kept && args.doubt
+					? { agreed: args.doubt }
+					: { kept: args.kept || undefined, agreed: undefined },
+			);
 		}
 		return null;
 	},
@@ -379,7 +395,7 @@ export const spotGaveUp = internalMutation({
 
 // Judging one claim
 
-const vPage = v.object({
+export const vPage = v.object({
 	url: v.string(),
 	text: v.string(),
 	blocks: v.array(vBlock),
@@ -394,18 +410,26 @@ const RELEVANT = 0.4;
 const MOST_OWN = 2;
 
 type Brought = Material & { snapshotId: Id<"snapshots"> };
+type Job = { claim: Claim; own: Brought[]; sites: Sites };
+
+/** The sites someone wants searched first, and the ones they don't want. */
+export async function sitesOf(
+	ctx: Pick<QueryCtx, "db">,
+	userId: Id<"users">,
+): Promise<Sites> {
+	const user = await ctx.db.get("users", userId);
+	return { trusted: user?.trusted ?? [], blocked: user?.blocked ?? [] };
+}
 
 /** The claim, and what the writer already has that could settle it. */
 export const claimToJudge = internalQuery({
 	args: { claimId: v.id("claims") },
-	handler: async (
-		ctx,
-		args,
-	): Promise<{ claim: Claim; own: Brought[] } | null> => {
+	handler: async (ctx, args): Promise<Job | null> => {
 		const claim = await ctx.db.get("claims", args.claimId);
 		if (!claim || ["done", "failed"].includes(claim.status)) return null;
 		const { userId, text, plain, queries, quotations } = claim;
 		const words = plain ?? text;
+		const sites = await sitesOf(ctx, userId);
 
 		const own = new Map<Id<"sources">, Brought>();
 		const bring = (
@@ -464,7 +488,10 @@ export const claimToJudge = internalQuery({
 			if (own.size >= room) break;
 			if (coverage(snapshot, words) < RELEVANT) continue;
 			const source = await ctx.db.get("sources", snapshot.sourceId);
-			if (source) bring(source, snapshot);
+			// Their own files and pasted pages are never "a site".
+			const unwanted =
+				source?.origin === "web" && isOn(source.url ?? "", sites.blocked);
+			if (source && !unwanted) bring(source, snapshot);
 		}
 		return {
 			claim: {
@@ -477,6 +504,7 @@ export const claimToJudge = internalQuery({
 				nearby: claim.nearby ?? [],
 			},
 			own: [...own.values()],
+			sites,
 		};
 	},
 });
@@ -541,18 +569,19 @@ export const judge = internalAction({
 	args: { claimId: v.id("claims") },
 	returns: v.null(),
 	handler: async (ctx, { claimId }): Promise<null> => {
-		const job: { claim: Claim; own: Brought[] } | null = await ctx.runQuery(
-			internal.checks.claimToJudge,
-			{ claimId },
-		);
+		const job: Job | null = await ctx.runQuery(internal.checks.claimToJudge, {
+			claimId,
+		});
 		if (job === null) return null;
-		const { claim, own } = job;
+		const { claim, own, sites } = job;
 
 		await ctx.runMutation(internal.checks.progress, {
 			claimId,
 			status: "searching",
 		});
-		const { pages, unread, unopened, failed } = await gather(claim, own, {
+		const { result, unsure, unread, unopened } = await checkClaim(claim, own, {
+			sites,
+			quick: env.QUICK_CHECKS === "on",
 			onReading: async (urls) => {
 				await ctx.runMutation(internal.checks.progress, {
 					claimId,
@@ -561,11 +590,23 @@ export const judge = internalAction({
 					sites: [...new Set(urls.map(hostOf))],
 				});
 			},
+			onComparing: async (pages) => {
+				await ctx.runMutation(internal.checks.progress, {
+					claimId,
+					status: "comparing",
+					pages: pages.length,
+					sites: [
+						...new Set(
+							pages.map(({ url, publisher }) =>
+								url ? hostOf(url) : publisher,
+							),
+						),
+					],
+				});
+			},
 		});
 		const closed = unread.map((url) => ({ url, says: "unread" as const }));
-		if (pages.length === 0) {
-			// Nothing found is an answer; everything failing to load is not.
-			if (failed) throw new Error("No page could be read");
+		if (!result) {
 			return await ctx.runMutation(internal.checks.judged, {
 				claimId,
 				verdict: "no_source",
@@ -576,22 +617,11 @@ export const judge = internalAction({
 				unopened,
 			});
 		}
-		await ctx.runMutation(internal.checks.progress, {
-			claimId,
-			status: "comparing",
-			pages: pages.length,
-			sites: [
-				...new Set(
-					pages.map(({ url, publisher }) => (url ? hostOf(url) : publisher)),
-				),
-			],
-		});
-		const {
-			result: { findings, wordings, links, ...result },
-		} = await judgeClaim(claim, pages);
+		const { findings, wordings, links, ...answer } = result;
 		return await ctx.runMutation(internal.checks.judged, {
 			claimId,
-			...result,
+			...answer,
+			...(unsure ? { unsure } : {}),
 			findings: findings.map(({ page, ...f }) => ({
 				...f,
 				page: toStore(page),
@@ -612,6 +642,7 @@ export const judged = internalMutation({
 		verdict: vVerdict,
 		reason: v.string(),
 		suggestion: v.optional(v.string()),
+		unsure: v.optional(v.boolean()),
 		findings: v.array(vFinding),
 		wordings: v.array(vWording),
 		links: v.array(v.object({ url: v.string(), says: vLinkSays })),
@@ -670,9 +701,12 @@ export const judged = internalMutation({
 				match,
 			});
 		}
+		const verdict = settle(result.verdict, roles);
 		await ctx.db.patch("claims", claimId, {
 			...result,
-			verdict: settle(result.verdict, roles),
+			verdict,
+			// Without a source there is no answer to doubt.
+			unsure: (verdict !== "no_source" && result.unsure) || undefined,
 			...(claim.links
 				? {
 						links: claim.links.map(({ url }) => ({
@@ -683,12 +717,41 @@ export const judged = internalMutation({
 				: {}),
 			status: "done",
 		});
+		const since = await sourceDay(ctx, claimId);
+		if (
+			verdict === "supported" &&
+			since &&
+			!isFresh(since, Date.now()) &&
+			canAge(claim.plain ?? claim.text)
+		) {
+			// After the verdict and apart, so nobody waits for it.
+			await background.enqueueAction(ctx, internal.newer.look, { claimId });
+		}
 		return null;
 	},
 });
 
+/** When the newest page that backs a claim was published, if that is known. */
+export async function sourceDay(
+	ctx: Pick<QueryCtx, "db">,
+	claimId: Id<"claims">,
+): Promise<string | undefined> {
+	const evidence = await ctx.db
+		.query("evidence")
+		.withIndex("by_claim", (q) => q.eq("claimId", claimId))
+		.take(20);
+	const days: string[] = [];
+	for (const { role, said, quoteId } of evidence) {
+		if (role !== "supports" || said !== undefined) continue;
+		const quote = await ctx.db.get("quotes", quoteId);
+		const source = quote && (await ctx.db.get("sources", quote.sourceId));
+		if (source?.date?.kind === "published") days.push(source.date.value);
+	}
+	return days.sort().at(-1);
+}
+
 /** The stored copy of a page a check read, reusing one with the same text. */
-async function snapshotOf(
+export async function snapshotOf(
 	ctx: MutationCtx,
 	userId: Id<"users">,
 	{ url, text, blocks, retrievedAt, ...about }: PageRead,

@@ -1,6 +1,6 @@
 import { api } from "@better-context/backend/api";
 import { plainText } from "@better-context/backend/lib/draft";
-import { emptyLinks } from "@better-context/backend/lib/fixes";
+import { emptyLinks, isDoubt } from "@better-context/backend/lib/fixes";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Loader } from "@cloudflare/kumo/components/loader";
@@ -8,6 +8,7 @@ import {
 	ArrowSquareOutIcon,
 	CheckCircleIcon,
 	CircleIcon,
+	ClockCounterClockwiseIcon,
 	FilmStripIcon,
 	LinkBreakIcon,
 	PencilSimpleIcon,
@@ -97,6 +98,20 @@ export const LOOKS: Record<
 		icon: <QuestionIcon weight="fill" className="text-kumo-subtle" />,
 		ink: "text-kumo-subtle",
 		line: "bg-(--text-color-kumo-subtle)",
+	},
+	unsure: {
+		label: "We’re not sure",
+		icon: <QuestionIcon weight="fill" className="text-kumo-warning" />,
+		ink: "text-kumo-warning",
+		line: "bg-kumo-warning",
+	},
+	newer: {
+		label: "There may be a newer figure",
+		icon: (
+			<ClockCounterClockwiseIcon weight="bold" className="text-kumo-warning" />
+		),
+		ink: "text-kumo-warning",
+		line: "bg-kumo-warning",
 	},
 	failed: {
 		label: "Couldn’t check this one",
@@ -264,6 +279,10 @@ const NEXT: Partial<Record<Standing, string>> = {
 	link: "Link to a page that says this, or cut the line.",
 	unquoted:
 		"None of the pages we read has these words. Check the quote, or add where it’s from.",
+	unsure:
+		"We read the sources twice and came to different answers. Read the quote, then decide.",
+	newer:
+		"Your source backs this line, but a page published after it gives another figure.",
 	no_source: "Add a source you know, say it as your own view, or cut the line.",
 };
 
@@ -313,20 +332,25 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 				</Button>
 			)}
 			{standing === "kept" && (
-				<>
-					<p className="text-kumo-subtle">
-						You stand behind this line yourself, so it goes out without a
-						source.
-					</p>
-					<Button
-						className="self-start"
-						onClick={() => decide.keep(placed, false)}
-					>
-						Look at it again
-					</Button>
-				</>
+				<p className="text-kumo-subtle">
+					You stand behind this line yourself, so it goes out without a source.
+				</p>
+			)}
+			{(standing === "kept" || (claim.agreed && !open)) && (
+				<Button
+					className="self-start"
+					onClick={() => decide.keep(placed, false)}
+				>
+					Look at it again
+				</Button>
 			)}
 			{claim.reason && <p className="text-pretty">{claim.reason}</p>}
+			{open && claim.unsure && standing !== "unsure" && (
+				<p className="text-pretty text-kumo-subtle">
+					We read the sources twice and came to different answers, so read the
+					quote before you change the line.
+				</p>
+			)}
 			{claim.links
 				.filter(({ says }) => says === "unread")
 				.map(({ url }) => (
@@ -357,6 +381,14 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 				>
 					Search Google for this line <ArrowSquareOutIcon />
 				</a>
+			)}
+			{claim.newer && (
+				<Proof
+					quote={claim.newer}
+					label="The newer figure"
+					lead={standing === "newer"}
+					action={<Keep quote={claim.newer} />}
+				/>
 			)}
 			<Evidence placed={placed} />
 		</>
@@ -430,6 +462,7 @@ function Choices({
 	}
 	const better = facts.evidence.find((e) => e.role === "supports" && e.url);
 	const unsourced = standing === "no_source" || standing === "unquoted";
+	const doubted = isDoubt(standing);
 	return (
 		<div className="flex flex-wrap gap-2">
 			{fix && (
@@ -449,8 +482,16 @@ function Choices({
 			)}
 			<Button onClick={() => setDoing("editing")}>Edit the line</Button>
 			<Button onClick={() => decide.cut(placed)}>Cut it</Button>
-			<Button variant="ghost" onClick={() => decide.keep(placed, true)}>
-				{unsourced ? "It’s our own, keep it" : "Keep it as is"}
+			<Button
+				variant={doubted ? "primary" : "ghost"}
+				className={doubted ? "order-first" : ""}
+				onClick={() => decide.keep(placed, true)}
+			>
+				{unsourced
+					? "It’s our own, keep it"
+					: standing === "unsure"
+						? "It holds up"
+						: "Keep it as is"}
 			</Button>
 		</div>
 	);
@@ -659,7 +700,7 @@ function byDate(evidence: readonly Quote[]) {
 		: cites;
 }
 
-function Keep({ quote }: { quote: Quote }) {
+function Keep({ quote }: { quote: Pick<Quote, "_id" | "kept"> }) {
 	const keep = useKeepQuote();
 	const canWork = useCanWork();
 	// Its pages aren't in anyone's account, so there is nothing to save.

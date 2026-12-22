@@ -100,6 +100,57 @@ test("a kept line is settled, and goes out without a source", () => {
 	expect(summary([placed])).toBe("1 claim: 1 settled by you.");
 });
 
+test("a doubt needs the writer, whose yes keeps the sources", () => {
+	const line = "We have 5 users.";
+	const evidence = [quote("e", "They have 5 users.")];
+	const doubts = [
+		[{ unsure: true }, "unsure", 0],
+		// Its source does say it, so that goes out either way.
+		[{ newer: quote("n", "Now 7 users.") }, "newer", 1],
+	] as const;
+	for (const [doubt, standing, backed] of doubts) {
+		const open = only(line, claim(line, { evidence, ...doubt }));
+		expect(open.standing).toBe(standing);
+		expect(needsYou(open)).toBe(true);
+		expect(backedLines([open])).toHaveLength(backed);
+
+		const agreed = only(
+			line,
+			claim(line, { evidence, agreed: standing, ...doubt }),
+		);
+		expect(agreed.standing).toBe("supported");
+		expect(needsYou(agreed)).toBe(false);
+		expect(backedLines([agreed])[0]?.cites[0]?.text).toBe("They have 5 users.");
+	}
+	// The newer quote was deleted since. The line keeps its own sources.
+	const gone = only(line, claim(line, { evidence, agreed: "newer" }));
+	expect(gone.standing).toBe("supported");
+	expect(backedLines([gone])).toHaveLength(1);
+	// Yes to one doubt isn't yes to the next, or to anything else wrong with it.
+	const both = { unsure: true, newer: quote("n", "Now 7 users.") } as const;
+	const next = claim(line, { evidence, agreed: "unsure", ...both });
+	expect(only(line, next).standing).toBe("newer");
+	const said = "It grew a lot,";
+	const misquoted = `“${said}” said Ann.`;
+	const found = {
+		match: "differs" as const,
+		quote: quote("q", "It grew a little,"),
+	};
+	const one = claim(misquoted, {
+		evidence,
+		unsure: true,
+		agreed: "unsure",
+		quotations: [{ said, found }],
+	});
+	const fixed = "“It grew a little,” said Ann.";
+	expect(only(fixed, one).standing).toBe("reworded");
+	expect(only(misquoted, one).standing).toBe("misquoted");
+	// A verdict against the line comes before a doubt about it.
+	const wrong = claim(line, { verdict: "contradicted", unsure: true });
+	expect(only(line, wrong).standing).toBe("contradicted");
+	expect(only(line, { ...wrong, kept: true }).standing).toBe("kept");
+});
+
 test("an edited line is no longer the one that was checked", () => {
 	expect(only("We grew fast.", claim("We grew.")).standing).toBe("changed");
 });

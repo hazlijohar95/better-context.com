@@ -12,6 +12,7 @@ import {
 	CLAIMS_AT_ONCE,
 	FREE_CLAIMS,
 } from "../convex/lib/plan";
+import { canAge } from "../convex/lib/verdict";
 import { checked } from "../convex/lib/views";
 import { goneEmail } from "../convex/notices";
 import schema from "../convex/schema";
@@ -25,10 +26,15 @@ vi.mock("@convex-dev/auth/server", async (original) => ({
 		auth: { getUserIdentity(): Promise<{ subject: string } | null> };
 	}) => (await ctx.auth.getUserIdentity())?.subject ?? null,
 }));
-vi.mock("../convex/work", () => {
-	const pool = { enqueueAction: async () => {} };
-	return { work: pool, background: pool };
-});
+const { later } = vi.hoisted(() => ({ later: [] as unknown[] }));
+vi.mock("../convex/work", () => ({
+	work: { enqueueAction: async () => {} },
+	background: {
+		enqueueAction: async (_ctx: unknown, _action: unknown, args: unknown) => {
+			later.push(args);
+		},
+	},
+}));
 
 const modules = import.meta.glob([
 	"../convex/**/*.ts",
@@ -36,6 +42,7 @@ const modules = import.meta.glob([
 ]);
 
 beforeEach(() => {
+	later.length = 0;
 	vi.useFakeTimers();
 	vi.setSystemTime(new Date("2027-01-05T00:00:00Z"));
 	vi.spyOn(console, "error").mockImplementation(() => {});
@@ -566,4 +573,191 @@ test("a subscriber sees what is left, and when it starts again", async () => {
 	const access = await bob.as.query(api.billing.access);
 	expect(access.claims).toBeNull();
 	expect(access.free?.left).toBe(FREE_CLAIMS);
+});
+
+test("sites are trusted, blocked or neither, and reach the check", async () => {
+	const { t, person, start, spot } = await setUp();
+	const ivy = await person("ivy", "active");
+	const set = (site: string, as: "trusted" | "blocked" | null) =>
+		ivy.as.mutation(api.users.setSite, { site, as });
+	await set(" https://www.WHO.int/news?id=1 ", "trusted");
+	await set("spam.com", "trusted");
+	await set("spam.com", "blocked");
+	await set("gone.com", "blocked");
+	await set("gone.com", null);
+	// The search refuses these, which would stop every check.
+	for (const site of ["not a site", "a..com", "foo_bar.com", "who.int."]) {
+		await expect(set(site, "blocked")).rejects.toThrow(/address/);
+	}
+	await set("пример.рф", "trusted");
+	await set("пример.рф", null);
+	const scriptId = await start(ivy, "It has 5 users.");
+	await spot(scriptId, [{ text: "It has 5 users." }]);
+	const [claim] = await ivy.as.query(api.scripts.claims, { scriptId });
+	if (!claim) throw new Error("no claim");
+	const job = await t.query(internal.checks.claimToJudge, {
+		claimId: claim._id,
+	});
+	expect(job?.sites).toEqual({ trusted: ["who.int"], blocked: ["spam.com"] });
+
+	await t.run((ctx) =>
+		ctx.db.patch("users", ivy.userId, {
+			blocked: Array.from({ length: 100 }, (_, n) => `s${n}.com`),
+		}),
+	);
+	await expect(set("more.com", "blocked")).rejects.toThrow(/100/);
+});
+
+const dated = (url: string, text: string, value: string) => ({
+	...page(url, text),
+	date: { value, kind: "published" as const, from: "page" as const },
+});
+
+test("a doubt waits for the writer, whose yes keeps the source", async () => {
+	const { t, person, start, spot } = await setUp();
+	const jan = await person("jan", "active");
+	const line = "The app has 5 million users.";
+	const scriptId = await start(jan, line);
+	await spot(scriptId, [{ text: line }]);
+	const claim = async () => {
+		const [one] = await jan.as.query(api.scripts.claims, { scriptId });
+		if (!one) throw new Error("no claim");
+		return one;
+	};
+	const claimId = (await claim())._id;
+	const judged = (url: string, published: string, unsure?: boolean) =>
+		t.mutation(internal.checks.judged, {
+			claimId,
+			verdict: "supported",
+			reason: "Yes.",
+			...(unsure ? { unsure } : {}),
+			findings: [
+				{
+					page: dated(url, line, published),
+					start: 0,
+					end: line.length,
+					role: "supports",
+				},
+			],
+			wordings: [],
+			links: [],
+		});
+	const again = () =>
+		jan.as.mutation(api.checks.give, {
+			claimId,
+			source: { url: "https://a.com/old" },
+		});
+
+	await judged("https://a.com/recent", "2026-12-20", true);
+	expect(problemOf(checked(await claim()))).toBe("unsure");
+	// Its source is two weeks old.
+	expect(later).toEqual([]);
+
+	await again();
+	expect((await claim()).unsure).toBeUndefined();
+	await judged("https://a.com/old", "2025-02-01");
+	expect(problemOf(checked(await claim()))).toBeNull();
+	expect(later).toEqual([{ claimId }]);
+	const job = await t.query(internal.newer.claimToLookAt, { claimId });
+	expect(job?.since).toBe("2025-02-01");
+
+	const text = "It now has 7 million users.";
+	const found = (of = line, since = "2025-02-01") =>
+		t.mutation(internal.newer.found, {
+			claimId,
+			text: of,
+			since,
+			page: dated("https://b.com/new", text, "2026-06-01"),
+			start: 0,
+			end: text.length,
+		});
+	await found("Another line.");
+	// Its source was another one when this lookup started.
+	await found(line, "2024-01-01");
+	expect((await claim()).newer).toBeUndefined();
+	await found();
+	const now = await claim();
+	expect(problemOf(checked(now))).toBe("newer");
+	expect(now.newer?.cite.text).toBe(text);
+	// It isn't what the line rests on.
+	expect(now.evidence.map((one) => one.cite.url)).toEqual([
+		"https://a.com/old",
+	]);
+
+	const answer = (kept: boolean, doubt?: "newer") =>
+		jan.as.mutation(api.checks.keep, {
+			claimId,
+			kept,
+			...(doubt ? { doubt } : {}),
+		});
+	await answer(true, "newer");
+	expect(problemOf(checked(await claim()))).toBeNull();
+	await answer(false);
+	expect(problemOf(checked(await claim()))).toBe("newer");
+	await answer(true, "newer");
+	expect((await claim()).kept).toBeUndefined();
+	await jan.as.mutation(api.scripts.finish, { scriptId });
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+	const library = await jan.as.query(api.sources.list, {
+		paginationOpts: { numItems: 10, cursor: null },
+	});
+	expect(library.page.map((source) => source.url)).toContain(
+		"https://a.com/old",
+	);
+	expect(library.page.map((source) => source.url)).not.toContain(
+		"https://b.com/new",
+	);
+
+	await again();
+	expect((await claim()).newer).toBeUndefined();
+	// Too late: the line is being checked again.
+	await found();
+	expect((await claim()).newer).toBeUndefined();
+});
+
+test("a line that has a year, or no figure, can't go out of date", () => {
+	expect(canAge("The app has 5 million users.")).toBe(true);
+	expect(canAge("In 2024 the app had 5 million users.")).toBe(false);
+	expect(canAge("The app is the largest.")).toBe(false);
+});
+
+test("a saved page of a blocked site isn't used, a pasted one is", async () => {
+	const { t, person, start, spot } = await setUp();
+	const kim = await person("kim", "active");
+	const said = "Our customers saved eleven hours a week on invoices.";
+	await t.run(async (ctx) => {
+		for (const [url, origin] of [
+			["https://www.spam.com/a", "web"],
+			["https://spam.com/b", "pasted"],
+			["https://good.com/c", "web"],
+		] as const) {
+			const sourceId = await ctx.db.insert("sources", {
+				userId: kim.userId,
+				url,
+				origin,
+				status: "ready",
+				publisher: url,
+			});
+			await ctx.db.insert("snapshots", {
+				userId: kim.userId,
+				sourceId,
+				text: said,
+				blocks: [{ kind: "paragraph", start: 0, end: said.length }],
+				retrievedAt: 0,
+				library: true,
+			});
+		}
+	});
+	await kim.as.mutation(api.users.setSite, { site: "spam.com", as: "blocked" });
+	const scriptId = await start(kim, said);
+	await spot(scriptId, [{ text: said }]);
+	const [claim] = await kim.as.query(api.scripts.claims, { scriptId });
+	if (!claim) throw new Error("no claim");
+	const job = await t.query(internal.checks.claimToJudge, {
+		claimId: claim._id,
+	});
+	expect(job?.own.map((page) => page.url).sort()).toEqual([
+		"https://good.com/c",
+		"https://spam.com/b",
+	]);
 });

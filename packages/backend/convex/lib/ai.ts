@@ -34,6 +34,9 @@ type Question<Schema extends z.ZodType> = {
 	 */
 	onText?: ((soFar: string) => Promise<void>) | undefined;
 };
+type Sent<Schema extends z.ZodType> = Question<Schema> & {
+	signal: AbortSignal;
+};
 
 /** What an answer took, in tokens. `model` is the one that really answered. */
 export type Usage = { model: string; input: number; output: number };
@@ -51,16 +54,25 @@ type Answer<Schema extends z.ZodType> = {
  */
 export async function ask<Schema extends z.ZodType>({
 	model = DEFAULT_MODEL,
-	...question
-}: Question<Schema> & { model?: Model | undefined }): Promise<{
+	timeout,
+	...asked
+}: Question<Schema> & {
+	model?: Model | undefined;
+	/** Throws after this many milliseconds, retries included. */
+	timeout?: number | undefined;
+}): Promise<{
 	answer: z.infer<Schema>;
 	usage: Usage;
 }> {
 	const provider = PROVIDERS[model];
-	const { parsed, stop, usage } =
-		provider === "anthropic"
-			? await askAnthropic(model, question)
-			: await askOpenAI(clientFor(provider), model, question);
+	const late = new AbortController();
+	const timer =
+		timeout === undefined ? undefined : setTimeout(() => late.abort(), timeout);
+	const question = { ...asked, signal: late.signal };
+	const { parsed, stop, usage } = await (provider === "anthropic"
+		? askAnthropic(model, question)
+		: askOpenAI(clientFor(provider), model, question)
+	).finally(() => clearTimeout(timer));
 	console.log("model usage", usage);
 	if (parsed === null) throw new Error(`No usable answer: ${stop}`);
 	return { answer: parsed, usage };
@@ -68,7 +80,7 @@ export async function ask<Schema extends z.ZodType>({
 
 async function askAnthropic<Schema extends z.ZodType>(
 	model: Model,
-	{ schema, system, user, effort, onText }: Question<Schema>,
+	{ schema, system, user, effort, onText, signal }: Sent<Schema>,
 ): Promise<Answer<Schema>> {
 	const workspace = env.ANTHROPIC_WORKSPACE_ID;
 	const client = new Anthropic({
@@ -77,16 +89,19 @@ async function askAnthropic<Schema extends z.ZodType>(
 			? { defaultHeaders: { "anthropic-workspace-id": workspace } }
 			: {}),
 	});
-	const stream = client.beta.messages.stream({
-		model,
-		max_tokens: MAX_TOKENS,
-		// If a safety classifier declines the request, another model answers it.
-		betas: ["server-side-fallback-2026-07-01"],
-		fallbacks: "default",
-		system,
-		messages: [{ role: "user", content: user }],
-		output_config: { effort, format: betaZodOutputFormat(schema) },
-	});
+	const stream = client.beta.messages.stream(
+		{
+			model,
+			max_tokens: MAX_TOKENS,
+			// If a safety classifier declines the request, another model answers it.
+			betas: ["server-side-fallback-2026-07-01"],
+			fallbacks: "default",
+			system,
+			messages: [{ role: "user", content: user }],
+			output_config: { effort, format: betaZodOutputFormat(schema) },
+		},
+		{ signal },
+	);
 	if (onText) {
 		let text = "";
 		for await (const event of stream) {
@@ -129,18 +144,21 @@ function required(name: "OPENAI_API_KEY" | "DEEPSEEK_API_KEY"): string {
 async function askOpenAI<Schema extends z.ZodType>(
 	client: OpenAI,
 	model: Model,
-	{ schema, system, user, effort }: Question<Schema>,
+	{ schema, system, user, effort, signal }: Sent<Schema>,
 ): Promise<Answer<Schema>> {
-	const response = await client.responses.create({
-		model,
-		max_output_tokens: MAX_TOKENS,
-		// OpenAI otherwise keeps the request and answer for later retrieval.
-		store: false,
-		instructions: system,
-		input: user,
-		reasoning: { effort },
-		text: { format: zodTextFormat(schema, "answer") },
-	});
+	const response = await client.responses.create(
+		{
+			model,
+			max_output_tokens: MAX_TOKENS,
+			// OpenAI otherwise keeps the request and answer for later retrieval.
+			store: false,
+			instructions: system,
+			input: user,
+			reasoning: { effort },
+			text: { format: zodTextFormat(schema, "answer") },
+		},
+		{ signal },
+	);
 	const { status, incomplete_details } = response;
 	// A refusal completes without any text.
 	const text = status === "completed" ? response.output_text.trim() : "";

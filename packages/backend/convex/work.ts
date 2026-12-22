@@ -12,7 +12,9 @@ const patience = {
 
 /** Someone is watching this happen. */
 export const work = new Workpool(components.workpool, {
-	maxParallelism: 16,
+	// A check searches or reads up to 5 pages at once, and Context.dev takes 40
+	// requests at once from the whole organization.
+	maxParallelism: 8,
 	...patience,
 });
 
