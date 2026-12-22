@@ -3,6 +3,7 @@ import {
 	formatDay,
 	when,
 } from "@better-context/backend/lib/cite";
+import { COLORS as BRAND } from "@better-context/brand/colors";
 import { type Context, fitText, SANS, SERIF, write } from "../clip/draw";
 
 // A still picture of a source: the words, who published them and when. It is
@@ -18,11 +19,11 @@ const MARGIN = 72;
 const PADDING = 64;
 const COLORS = {
 	back: "#e8edf4",
-	card: "#ffffff",
-	ink: "#111113",
+	card: BRAND.canvas,
+	ink: BRAND.graphite,
 	muted: "#5f5f66",
 	line: "#d9dee6",
-	marker: "#cfe4fd",
+	marker: BRAND.marker,
 };
 
 /** Draws the card. False when the words don't fit at a size people can read. */

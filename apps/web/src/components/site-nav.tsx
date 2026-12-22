@@ -1,5 +1,5 @@
+import { Wordmark } from "@better-context/brand/logo";
 import { APP_URL } from "#/content/site";
-import { Wordmark } from "./logo";
 
 // Rooted, so they also work from /privacy.
 const links = [
@@ -20,7 +20,7 @@ export function SiteNav() {
 				<a
 					href="/#top"
 					aria-label="better-context.com home"
-					className="flex text-[0.9375rem] text-ink sm:text-base"
+					className="flex text-ink"
 				>
 					<Wordmark />
 				</a>
@@ -35,7 +35,7 @@ export function SiteNav() {
 				</ul>
 				<a
 					href={APP_URL}
-					className="rounded-full bg-cta px-3 py-1 text-fine whitespace-nowrap text-white transition-colors hover:bg-cta-hover"
+					className="rounded-full bg-brand px-3 py-1 text-fine whitespace-nowrap text-white transition-colors hover:bg-brand-hover"
 				>
 					Check a draft
 				</a>

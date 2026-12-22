@@ -41,7 +41,7 @@ export function Faq() {
 					Something else?{" "}
 					<a
 						href={`mailto:${CONTACT_EMAIL}`}
-						className="text-(--color-link) underline underline-offset-2"
+						className="text-brand underline underline-offset-2"
 					>
 						{CONTACT_EMAIL}
 					</a>

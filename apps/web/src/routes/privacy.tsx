@@ -157,7 +157,7 @@ function Privacy() {
 						correct or delete it, at any time. Email{" "}
 						<a
 							href={`mailto:${CONTACT_EMAIL}`}
-							className="text-(--color-link) underline underline-offset-2"
+							className="text-brand underline underline-offset-2"
 						>
 							{CONTACT_EMAIL}
 						</a>

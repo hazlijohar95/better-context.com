@@ -1,3 +1,4 @@
+import { iconLinks } from "@better-context/brand/icons";
 import {
 	createRootRoute,
 	HeadContent,
@@ -41,10 +42,7 @@ export const Route = createRootRoute({
 			},
 			{ name: "twitter:card", content: "summary_large_image" },
 		],
-		links: [
-			{ rel: "stylesheet", href: appCss },
-			{ rel: "icon", href: "/favicon.svg?v=3", type: "image/svg+xml" },
-		],
+		links: [{ rel: "stylesheet", href: appCss }, ...iconLinks],
 	}),
 	shellComponent: RootDocument,
 	component: Outlet,

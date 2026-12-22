@@ -210,7 +210,7 @@ export function Demo() {
 								index === step ? "opacity-100" : "translate-y-2 opacity-0"
 							}`}
 						>
-							{item.title} <span className="text-ink-3">{item.tail}</span>
+							{item.title} <span className="text-ink-2">{item.tail}</span>
 						</p>
 					))}
 				</div>
@@ -307,12 +307,12 @@ function DemoWindow({ step }: { step: number }) {
 			</div>
 			<div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] px-4 sm:h-12 sm:px-6">
 				<p className="truncate text-caption font-semibold">
-					Shorts post <span className="font-normal text-ink-3">· draft 3</span>
+					Shorts post <span className="font-normal text-ink-2">· draft 3</span>
 				</p>
 				<span
 					data-aim="check"
 					className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-fine font-semibold transition-colors duration-300 ${
-						checked ? "bg-canvas-2 text-ink-2" : "bg-cta text-white"
+						checked ? "bg-canvas-2 text-ink-2" : "bg-brand text-white"
 					}`}
 				>
 					{checked ? "✓ Checked" : "Check draft"}
@@ -336,7 +336,7 @@ function DemoWindow({ step }: { step: number }) {
 
 function Label({ children }: { children: ReactNode }) {
 	return (
-		<p className="text-fine font-medium tracking-wide text-ink-3 uppercase">
+		<p className="text-fine font-medium tracking-wide text-ink-2 uppercase">
 			{children}
 		</p>
 	);
@@ -345,7 +345,7 @@ function Label({ children }: { children: ReactNode }) {
 function Tag({ show, children }: { show: boolean; children: string }) {
 	return (
 		<span
-			className={`ml-1.5 inline-block translate-y-[-2px] rounded-md bg-canvas-2 px-1.5 py-0.5 align-middle text-[0.625rem] font-medium tracking-wide text-ink-3 uppercase transition-opacity duration-500 ${
+			className={`ml-1.5 inline-block translate-y-[-2px] rounded-md bg-canvas-2 px-1.5 py-0.5 align-middle text-[0.625rem] font-medium tracking-wide text-ink-2 uppercase transition-opacity duration-500 ${
 				show ? "opacity-100" : "opacity-0"
 			}`}
 		>
@@ -398,7 +398,7 @@ function DraftPane({ step }: { step: number }) {
 					{step === 0 ? <span aria-hidden="true" className="caret" /> : null}
 				</p>
 			</div>
-			<p className="mt-auto border-t border-black/[0.06] pt-4 text-fine tabular-nums text-ink-3">
+			<p className="mt-auto border-t border-black/[0.06] pt-4 text-fine tabular-nums text-ink-2">
 				{fixed
 					? "Revised · original kept"
 					: spotted
@@ -426,7 +426,7 @@ function EvidencePane({ step }: { step: number }) {
 	return (
 		<div className="grid h-full overflow-hidden">
 			<Panel active={step === 0}>
-				<div className="m-auto flex flex-col items-center gap-3 text-ink-3">
+				<div className="m-auto flex flex-col items-center gap-3 text-ink-2">
 					<SearchIcon />
 					<p className="text-caption">Waiting for a claim</p>
 				</div>
@@ -434,7 +434,7 @@ function EvidencePane({ step }: { step: number }) {
 
 			<Panel active={step === 1}>
 				<div className="flex items-center gap-2.5">
-					<span className="size-4 rounded-full border-2 border-cta border-t-transparent motion-safe:animate-spin" />
+					<span className="size-4 rounded-full border-2 border-brand border-t-transparent motion-safe:animate-spin" />
 					<p className="text-caption text-ink-2">Finding the originals</p>
 				</div>
 				<div className="mt-5 space-y-3">
@@ -460,7 +460,7 @@ function EvidencePane({ step }: { step: number }) {
 								step === 2 ? "opacity-100" : "translate-y-3 opacity-0"
 							}`}
 						>
-							<p className="flex justify-between gap-3 text-[0.6875rem] tabular-nums text-ink-3">
+							<p className="flex justify-between gap-3 text-[0.6875rem] tabular-nums text-ink-2">
 								<span>{source.publisher}</span>
 								<span className="shrink-0">{source.dateLabel}</span>
 							</p>
@@ -491,7 +491,7 @@ function EvidencePane({ step }: { step: number }) {
 					</p>
 					<span
 						data-aim="apply"
-						className="rounded-full bg-cta px-4 py-2 text-caption text-white"
+						className="rounded-full bg-brand px-4 py-2 text-caption text-white"
 					>
 						Use suggested wording
 					</span>
@@ -507,7 +507,7 @@ function EvidencePane({ step }: { step: number }) {
 							className="flex items-center justify-between gap-3 rounded-2xl bg-canvas px-4 py-3 text-caption"
 						>
 							<span className="truncate">{source.publisher}</span>
-							<span className="shrink-0 text-[0.6875rem] tabular-nums text-ink-3">
+							<span className="shrink-0 text-[0.6875rem] tabular-nums text-ink-2">
 								{source.dateLabel}
 							</span>
 						</p>
@@ -516,7 +516,7 @@ function EvidencePane({ step }: { step: number }) {
 				<div className="mt-auto flex flex-wrap gap-2">
 					<span
 						data-aim="copy"
-						className="rounded-full bg-cta px-4 py-2 text-caption text-white"
+						className="rounded-full bg-brand px-4 py-2 text-caption text-white"
 					>
 						Copy citation
 					</span>
@@ -552,7 +552,7 @@ function Timeline() {
 								isChange ? "bg-marker" : "bg-ink"
 							}`}
 						/>
-						<span className="mt-2.5 text-[0.6875rem] tabular-nums text-ink-3">
+						<span className="mt-2.5 text-[0.6875rem] tabular-nums text-ink-2">
 							{source.dateLabel}
 						</span>
 						<span className="text-[0.6875rem] text-ink-2">

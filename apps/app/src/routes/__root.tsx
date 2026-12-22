@@ -1,4 +1,5 @@
 import { api } from "@better-context/backend/api";
+import { iconLinks } from "@better-context/brand/icons";
 import { Toasty } from "@cloudflare/kumo/components/toast";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import {
@@ -31,7 +32,7 @@ export const Route = createRootRoute({
 			{ name: "robots", content: "noindex" },
 			{ title: "Better Context" },
 		],
-		links: [{ rel: "stylesheet", href: appCss }],
+		links: [{ rel: "stylesheet", href: appCss }, ...iconLinks],
 	}),
 	shellComponent: RootDocument,
 	component: App,

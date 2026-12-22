@@ -153,7 +153,7 @@ function PageVisual() {
 					<span className="size-2.5 rounded-full bg-hairline" />
 					<span className="size-2.5 rounded-full bg-hairline" />
 					<span className="size-2.5 rounded-full bg-hairline" />
-					<span className="mx-auto rounded-md bg-canvas px-3 py-0.5 text-[0.6875rem] tabular-nums text-ink-3">
+					<span className="mx-auto rounded-md bg-canvas px-3 py-0.5 text-[0.6875rem] tabular-nums text-ink-2">
 						blog.youtube
 					</span>
 				</div>
@@ -185,7 +185,7 @@ function DateVisual() {
 			<p className="pt-3 text-center text-[4rem] leading-none font-semibold tracking-[-0.04em]">
 				31
 			</p>
-			<p className="pt-2 pb-4 text-center text-[0.625rem] font-medium tracking-wide text-ink-3 uppercase">
+			<p className="pt-2 pb-4 text-center text-[0.625rem] font-medium tracking-wide text-ink-2 uppercase">
 				Effective
 			</p>
 		</div>
@@ -256,16 +256,16 @@ function ReleaseVisual() {
 function DiffVisual() {
 	return (
 		<div className="w-full max-w-[360px] space-y-2 text-left text-caption">
-			<p className="flex gap-3 rounded-xl bg-[#fff1f0] px-3.5 py-3 text-[#9f1d1a]">
+			<p className="flex gap-3 rounded-xl bg-danger-bg px-3.5 py-3 text-danger">
 				<span aria-hidden="true" className="font-medium">
 					−
 				</span>
 				<span className="sr-only">Removed:</span>
-				<span className="line-clamp-2 line-through decoration-[#c9302c]/40">
+				<span className="line-clamp-2 line-through decoration-danger/40">
 					{originalLine}
 				</span>
 			</p>
-			<p className="flex gap-3 rounded-xl bg-[#eefbf1] px-3.5 py-3 text-[#176b30]">
+			<p className="flex gap-3 rounded-xl bg-ok-bg px-3.5 py-3 text-ok">
 				<span aria-hidden="true" className="font-medium">
 					+
 				</span>
@@ -313,7 +313,7 @@ function CiteVisual() {
 				<p className="font-serif text-[0.9375rem] leading-snug">
 					“{source.quote}”
 				</p>
-				<p className="mt-2 text-[0.6875rem] tabular-nums text-ink-3">
+				<p className="mt-2 text-[0.6875rem] tabular-nums text-ink-2">
 					blog.youtube · {source.dateLabel}
 				</p>
 				<p ref={textRef} className="sr-only">
