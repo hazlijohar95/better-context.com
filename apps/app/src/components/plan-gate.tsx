@@ -20,11 +20,14 @@ import {
 } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { type ReactNode, useEffect, useState } from "react";
+import choosePlan from "wobli/icons/choose-plan";
+import loadingCube from "wobli/icons/loading-cube";
 import { Waiting } from "../auth-gate";
 import { AccessProvider, useStripe } from "../lib/access";
 import { toasts } from "../lib/act";
 import { forgetInvite, useClaimInvite } from "../lib/invite";
 import { FrontDoor } from "./front-door";
+import { Picture } from "./picture";
 
 /**
  * Everything is paid but the first check. Someone new can look around and check
@@ -80,7 +83,7 @@ function Confirming() {
 		return () => clearTimeout(timer);
 	}, []);
 	return (
-		<Waiting>
+		<Waiting picture={<Picture icon={loadingCube} busy />}>
 			<p role="status">Confirming your payment…</p>
 			{slow && (
 				<p className="max-w-xs text-sm text-kumo-subtle">
@@ -110,7 +113,10 @@ function Paywall({ freeLeft }: { freeLeft: boolean }) {
 	const invited = useQuery(api.referrals.invited);
 	if (claim === undefined || invited === undefined) return <Waiting />;
 	return (
-		<FrontDoor title="Subscribe to Better Context">
+		<FrontDoor
+			title="Subscribe to Better Context"
+			picture={<Picture icon={choosePlan} />}
+		>
 			<p>
 				{invited && `${formatPrice(FIRST_MONTH)} for the first month, then `}
 				{PRICE} until you cancel, which you can do any time in Settings. What

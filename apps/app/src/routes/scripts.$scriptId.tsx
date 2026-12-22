@@ -17,10 +17,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useMemo, useRef, useState } from "react";
+import versionHistory from "wobli/icons/version-history";
 import { z } from "zod";
 import { claimButton } from "../components/claim-row";
 import { Finish } from "../components/finish";
 import { PageTitle } from "../components/page-title";
+import { Picture } from "../components/picture";
 import { Review } from "../components/review";
 import { LoadingText, TopBar } from "../components/screen";
 import {
@@ -490,7 +492,10 @@ function History({
 					<Loader className="mt-6" aria-label="Loading versions" />
 				)}
 				{versions?.length === 0 && (
-					<p className="mt-6">None yet. The first is kept when you check.</p>
+					<div className="mt-4 flex flex-col items-center text-center">
+						<Picture icon={versionHistory} />
+						<p>None yet. The first is kept when you check.</p>
+					</div>
 				)}
 				<ul className="mt-6 flex flex-col gap-3">
 					{versions?.map((version) => (

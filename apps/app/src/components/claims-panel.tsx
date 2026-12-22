@@ -17,11 +17,16 @@ import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
+import chatWithDoc from "wobli/icons/chat-with-doc";
+import searchMagnifier from "wobli/icons/search-magnifier";
+import smartSummary from "wobli/icons/smart-summary";
+import taskChecklist from "wobli/icons/task-checklist";
 import { useAccess, useClaimsLeft } from "../lib/access";
 import { attempt } from "../lib/act";
 import { needsYou, type PlacedClaim, summary } from "../lib/claims";
 import { useOffline } from "../lib/connection";
 import { ClaimRow, type Decide, LOOKS } from "./claim-row";
+import { Picture } from "./picture";
 import { Panel } from "./screen";
 
 type Check = FunctionReturnType<typeof api.scripts.get>["check"];
@@ -82,10 +87,18 @@ export function ClaimsPanel({
 		));
 
 	const { title, detail } = headline(check, placed, loading);
+	const none = !loading && placed.length === 0;
+	const spotting = check?.state === "spotting";
 	return (
 		<Panel title="Claims" roomy>
 			<div className="flex flex-col gap-6 px-5 pt-8 pb-12 @6xl:px-7">
 				<div>
+					{none && !check && <Picture icon={chatWithDoc} />}
+					{none && spotting && <Picture icon={searchMagnifier} busy />}
+					{none && check?.state === "spotted" && !check.skipped && (
+						<Picture icon={smartSummary} />
+					)}
+					{finished && <Picture icon={taskChecklist} />}
 					<h2
 						id={HEADLINE}
 						tabIndex={-1}

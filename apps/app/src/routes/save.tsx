@@ -2,12 +2,15 @@ import { api } from "@better-context/backend/api";
 import type { Id } from "@better-context/backend/dataModel";
 import { parseLink } from "@better-context/backend/lib/input";
 import { Button } from "@cloudflare/kumo/components/button";
-import { Loader } from "@cloudflare/kumo/components/loader";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
+import documentScan from "wobli/icons/document-scan";
+import duplicateFinder from "wobli/icons/duplicate-finder";
+import filePreview from "wobli/icons/file-preview";
 import { NotHere } from "../components/not-here";
 import { PageTitle } from "../components/page-title";
+import { Picture } from "../components/picture";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { useBlocked } from "../lib/access";
 import { attempt, toasts } from "../lib/act";
@@ -36,6 +39,7 @@ function SavePage() {
 	if (link.kind !== "link") {
 		return (
 			<NotHere
+				icon={filePreview}
 				title="Nothing to save"
 				description="Select words on a page, right-click and choose Save quote."
 			/>
@@ -138,14 +142,19 @@ function Placing({
 			<TopBar>
 				<ScreenTitle>Save</ScreenTitle>
 			</TopBar>
-			<p className="flex items-center gap-2 p-6 text-kumo-subtle" role="status">
-				<Loader size={16} />
-				{status === "ready"
-					? "Matching your words to the page"
-					: words
-						? "Reading the page. Keep this open until your quote is saved."
-						: "Reading the page"}
-			</p>
+			<div className="flex flex-col items-center px-4 py-12 text-center">
+				<Picture
+					icon={status === "ready" ? duplicateFinder : documentScan}
+					busy
+				/>
+				<p className="text-kumo-subtle" role="status">
+					{status === "ready"
+						? "Matching your words to the page"
+						: words
+							? "Reading the page. Keep this open until your quote is saved."
+							: "Reading the page"}
+				</p>
+			</div>
 		</>
 	);
 }

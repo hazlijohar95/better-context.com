@@ -6,7 +6,9 @@ import {
 } from "@better-context/backend/lib/commission";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
+import loginSuccess from "wobli/icons/login-success";
 import { PageTitle } from "../components/page-title";
+import { Picture } from "../components/picture";
 import { ScreenTitle, TopBar } from "../components/screen";
 
 const TITLE = "Your first month of Better Context is half price";
@@ -44,6 +46,7 @@ function AlreadyIn() {
 				</ScreenTitle>
 			</TopBar>
 			<div className="flex flex-col items-center gap-3 px-4 py-16 text-center">
+				<Picture icon={loginSuccess} />
 				<p className="max-w-sm text-kumo-subtle">
 					{mine
 						? "It works. Send it to someone who doesn’t use Better Context yet."

@@ -17,10 +17,14 @@ import {
 import { usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useDeferredValue, useEffect, useState } from "react";
+import ebookReader from "wobli/icons/ebook-reader";
+import folderOrganize from "wobli/icons/folder-organize";
+import noResults from "wobli/icons/no-results";
 import { z } from "zod";
 import { AddBox } from "../components/add-box";
 import { DataTable, LoadingRows, OpenRow } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
+import { Picture } from "../components/picture";
 import { QuoteTable } from "../components/quote";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { NEEDS_PLAN, useAccess, useCanWork } from "../lib/access";
@@ -118,6 +122,7 @@ function Library() {
 				<Page>
 					<div className="mx-auto flex max-w-xl flex-col gap-4 px-4 py-16">
 						<div className="flex flex-col gap-1">
+							<Picture icon={folderOrganize} />
 							<h2 className="text-lg font-semibold">Nothing saved yet</h2>
 							<p className="text-kumo-subtle">
 								Your Library holds pages and PDFs you trust, word for word. Your
@@ -248,12 +253,15 @@ function Results({ term, clear }: { term: string; clear: () => void }) {
 	}
 	if (found.length === 0) {
 		return (
-			<p className="px-4 py-16 text-center text-kumo-subtle" role="status">
-				No quote has “{term}”.{" "}
-				<button type="button" className="underline" onClick={clear}>
-					Show everything
-				</button>
-			</p>
+			<div className="flex flex-col items-center px-4 py-12 text-center">
+				<Picture icon={noResults} />
+				<p className="text-kumo-subtle" role="status">
+					No quote has “{term}”.{" "}
+					<button type="button" className="underline" onClick={clear}>
+						Show everything
+					</button>
+				</p>
+			</div>
 		);
 	}
 	return (
@@ -280,16 +288,19 @@ function AllQuotes({
 	const quotes = sources.flatMap((source) => source.quotes);
 	if (quotes.length > 0) return <QuoteTable quotes={quotes} />;
 	return (
-		<p className="px-4 py-16 text-center text-kumo-subtle">
-			{more
-				? `No quotes in your ${sources.length} newest pages.`
-				: "No quotes yet. Open a page and select the words you want."}{" "}
-			{!more && (
-				<Link to="/" className="text-kumo-link underline">
-					See your pages
-				</Link>
-			)}
-		</p>
+		<div className="flex flex-col items-center px-4 py-12 text-center">
+			<Picture icon={ebookReader} />
+			<p className="text-kumo-subtle">
+				{more
+					? `No quotes in your ${sources.length} newest pages.`
+					: "No quotes yet. Open a page and select the words you want."}{" "}
+				{!more && (
+					<Link to="/" className="text-kumo-link underline">
+						See your pages
+					</Link>
+				)}
+			</p>
+		</div>
 	);
 }
 
