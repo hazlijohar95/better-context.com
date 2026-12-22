@@ -4,7 +4,7 @@ import {
 } from "@convex-dev/auth/methods/google/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, query } from "./_generated/server";
 
 const method = v.object({
 	name: v.literal("google"),
@@ -49,4 +49,11 @@ export const current = query({
 		const userId = await getAuthUserId(ctx);
 		return userId && (await ctx.db.get("users", userId));
 	},
+});
+
+/** `getAuthUserId` for actions, which have no database of their own. */
+export const currentId = internalQuery({
+	args: {},
+	returns: v.union(v.id("users"), v.null()),
+	handler: (ctx) => getAuthUserId(ctx),
 });

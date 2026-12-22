@@ -1,0 +1,98 @@
+import { api } from "@better-context/backend/api";
+import { Button } from "@cloudflare/kumo/components/button";
+import { useAuthActions } from "@convex-dev/auth/react";
+import { CheckIcon } from "@phosphor-icons/react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Waiting } from "../auth-gate";
+import { AccessProvider, useStripe } from "../lib/access";
+import { toasts } from "../lib/act";
+import { FrontDoor } from "./front-door";
+
+/** Everything is paid. Someone whose plan ended can still read and export. */
+export function PlanGate({ children }: { children: ReactNode }) {
+	const access = useQuery(api.billing.access);
+	const { paid } = useSearch({ strict: false });
+	const navigate = useNavigate();
+	const active = access?.state === "active";
+
+	// Back from Stripe, and the payment has arrived.
+	useEffect(() => {
+		if (!paid || !active) return;
+		toasts.add({ title: "You’re in. Paste a link to start." });
+		void navigate({ to: "/", replace: true });
+	}, [paid, active, navigate]);
+
+	if (access === undefined) return <Waiting />;
+	if (paid && !active) return <Confirming />;
+	if (access.state === "none") return <Paywall />;
+	return <AccessProvider value={access}>{children}</AccessProvider>;
+}
+
+/** Stripe tells our server about the payment, usually within seconds. */
+function Confirming() {
+	const [slow, setSlow] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setSlow(true), 20_000);
+		return () => clearTimeout(timer);
+	}, []);
+	return (
+		<Waiting>
+			<p role="status">Confirming your payment…</p>
+			{slow && (
+				<p className="max-w-xs text-sm text-kumo-subtle">
+					This is taking longer than usual. If you paid, you won’t be charged
+					again: this page opens by itself. If it doesn’t, write to
+					hello@better-context.com.
+				</p>
+			)}
+		</Waiting>
+	);
+}
+
+const INCLUDED = [
+	"Quotes matched to their page, word for word",
+	"Scripts checked line by line, with sources",
+	"Citations, source files and 9:16 clips",
+	"Your quoted pages re-read every week",
+];
+
+function Paywall() {
+	const { open, opening } = useStripe("checkout");
+	const user = useQuery(api.users.current);
+	const { signOut } = useAuthActions();
+	return (
+		<FrontDoor
+			title="$18 a month. Everything included."
+			lede="Cancel any time. What you saved stays yours to read and export."
+		>
+			<ul className="flex flex-col gap-2.5">
+				{INCLUDED.map((item) => (
+					<li key={item} className="flex gap-2.5 text-base">
+						<CheckIcon className="mt-0.5 size-4 shrink-0" weight="bold" />
+						{item}
+					</li>
+				))}
+			</ul>
+			<Button
+				size="lg"
+				variant="primary"
+				className="w-full justify-center"
+				loading={opening}
+				onClick={open}
+			>
+				Subscribe
+			</Button>
+			<p className="text-sm text-kumo-subtle">
+				Have a code? Add it on the next page, before you pay.
+			</p>
+			<p className="text-sm text-kumo-subtle">
+				Signed in as {user?.email ?? user?.name ?? "…"}.{" "}
+				<button type="button" className="underline" onClick={signOut}>
+					Use another account
+				</button>
+			</p>
+		</FrontDoor>
+	);
+}

@@ -1,0 +1,32 @@
+import { DAY, RateLimiter } from "@convex-dev/rate-limiter";
+import { components } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { formatDay } from "./cite";
+import { fail } from "./functions";
+
+// Every page read and claim costs money, and the price is flat. These sit well
+// above what one person does by hand and stop anything automated.
+export const limits = new RateLimiter(components.rateLimiter, {
+	readPage: { kind: "token bucket", rate: 200, period: DAY, capacity: 60 },
+	check: { kind: "token bucket", rate: 30, period: DAY, capacity: 10 },
+	claim: { kind: "fixed window", rate: 100, period: 30 * DAY },
+});
+
+export async function spend(
+	ctx: MutationCtx,
+	name: "readPage" | "check" | "claim",
+	userId: Id<"users">,
+	what: string,
+): Promise<void> {
+	const { ok, retryAfter } = await limits.limit(ctx, name, { key: userId });
+	if (ok) return;
+	const minutes = Math.ceil((retryAfter ?? 0) / 60_000);
+	const when =
+		minutes < 60
+			? `in ${minutes} min`
+			: minutes < 24 * 60
+				? `in ${Math.ceil(minutes / 60)} h`
+				: `on ${formatDay(Date.now() + (retryAfter ?? 0))}`;
+	fail("refused", `${what} You can go on ${when}.`);
+}

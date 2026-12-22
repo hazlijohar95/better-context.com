@@ -1,3 +1,62 @@
 @source "../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
 @import "@cloudflare/kumo/styles/tailwind";
 @import "tailwindcss";
+
+@theme {
+	/* Words quoted from a page are always set in serif, so they never look like
+	   ours. Same faces and marker yellow as better-context.com. */
+	--font-serif: ui-serif, "New York", Georgia, "Times New Roman", serif;
+	--color-marker: #ffe232;
+}
+
+@layer base {
+	button:not(:disabled),
+	[role="button"]:not([aria-disabled="true"]) {
+		cursor: pointer;
+	}
+}
+
+@layer components {
+	.marker {
+		background: color-mix(in srgb, var(--color-marker) 60%, transparent);
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+	}
+	.marker-saving {
+		background: color-mix(in srgb, var(--color-marker) 28%, transparent);
+	}
+	/* The line under a claim carries its state, with a different stroke for each
+	   so it doesn't depend on colour. The panel spells it out in words. */
+	.claim {
+		color: transparent;
+		border-radius: 3px;
+		text-decoration-line: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 5px;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+	}
+	.claim-supported {
+		text-decoration-color: var(--color-kumo-success);
+	}
+	.claim-needs_context {
+		text-decoration-color: var(--color-kumo-warning);
+		text-decoration-style: wavy;
+		background: color-mix(in srgb, var(--color-marker) 35%, transparent);
+	}
+	.claim-contradicted {
+		text-decoration-color: var(--color-kumo-danger);
+		text-decoration-style: wavy;
+	}
+	.claim-no_source {
+		text-decoration-color: var(--color-kumo-inactive);
+		text-decoration-style: dashed;
+	}
+	.claim-working {
+		text-decoration-color: var(--color-kumo-inactive);
+		text-decoration-style: dotted;
+	}
+	.claim-current {
+		background: color-mix(in srgb, var(--color-marker) 70%, transparent);
+	}
+}

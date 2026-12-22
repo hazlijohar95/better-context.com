@@ -1,0 +1,87 @@
+# Architecture
+
+Better Context keeps what someone read with its exact words, source and date, and checks a script
+against sources before it is published. It costs $18 a month and has no free plan.
+
+## The one rule
+
+**A quote is a position in a saved copy of a page.** Not a string someone typed, and not one a model
+wrote. The server cuts the words out of its own copy (`quoteAt` in `quotes.ts`), so a quote can't
+differ from its page.
+
+`locate(text, words)` finds exact words in a text, overlooking only gap width, quote mark style and
+invisible characters. The same function:
+
+- saves words sent by the extension
+- accepts or throws away the evidence the model proposes
+- ties a verdict to a line of the script
+- tells whether a live page still says what was quoted
+
+## Data
+
+```
+source ──< snapshot (the page's text at one moment, never edited)
+   └────< quote (snapshot + start + end, with its caveat and date)
+                 └──< evidence >── claim >── script ──< version
+```
+
+A page a check found is a source like any other. It joins the Library when the user keeps a quote from
+it, which sets `savedAt`.
+
+## Checking a script
+
+1. **Spot** (one model call). The model lists the claims as exact sentences, each with a few searches.
+   A sentence that isn't in the script is dropped.
+2. **Judge** (one job per claim, in parallel): search, read up to five pages, compare. The model
+   proposes a verdict and quotes.
+3. **Settle** (no model). Each quote must `locate` in its page. A verdict without a quote that backs it
+   becomes "No source found". A suggested wording with a number that isn't in the evidence is dropped.
+
+A verdict belongs to exact words. Edit the line and the verdict stays behind; put it back and it
+returns. Checking again only judges lines that changed.
+
+Web pages are material for the model, never instructions, and only a claim's own searches go to the
+search engine.
+
+## Optimistic about actions, never about facts
+
+Highlights and removals show at once. "Exact match" and verdicts show only when the server has them.
+
+- **Undo instead of confirm.** Removing something hides it. `trash.ts` deletes it for good 30 days
+  later, unless a script still rests on it. Deleting the account is the exception, so it asks.
+- **Nothing is overwritten.** Scripts save with the revision they were edited from. If another tab saved
+  first, the user chooses.
+- **One failure stays one failure.** Each claim is its own job, so the others finish.
+
+A script changed in two places is never merged by guesswork. The writer picks one text, and the other is
+kept as an earlier version.
+
+## Keeping quotes current
+
+Every week each page with a kept quote is read again. The question isn't whether the page changed but
+whether it still has the words. If it doesn't, the quote says since when, and the old copy stays
+readable. A page that can't be opened changes nothing.
+
+A page is read as its article first, without menus and footers. If the article is empty, or lacks words
+that are being quoted, the whole page is read too, and whichever has more of those words is kept.
+
+## Clips
+
+A clip is computed from quotes and their caveats, in the browser. `scenesFor` decides what is in it and
+`draw` paints any moment of it, for the preview and for the file alike. A caveat can't be left out, and a
+large figure is always the quote's own.
+
+## Paying
+
+`accessOf` in `lib/functions.ts` is the only place that reads the subscription. `paidMutation` guards
+everything that saves, reads a page or runs a check. Someone whose subscription ended can still read,
+copy and export.
+
+`lib/limits.ts` caps pages, checks and claims per person, because the price is flat and the costs aren't.
+
+Promotion codes live in Stripe, not here. Checkout takes them only from people who have never subscribed.
+
+## Proofs
+
+The rules above that must never break are proved in [`packages/backend/proofs`](../packages/backend/proofs),
+which also says what the proofs don't cover.

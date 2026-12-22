@@ -1,0 +1,133 @@
+import ContextDev from "context.dev";
+import type { Infer } from "convex/values";
+import { env } from "../_generated/server";
+import type { vReadFailure } from "../schema";
+import type { SourceDate } from "./cite";
+import { locator } from "./locate";
+import { type Block, fitsInSnapshot, pageText } from "./pageText";
+
+export type Page = {
+	url: string;
+	text: string;
+	blocks: Block[];
+	title?: string;
+	publisher: string;
+	date?: SourceDate;
+	retrievedAt: number;
+};
+
+export type ReadFailure = Infer<typeof vReadFailure>;
+export type Reading =
+	{ ok: true; page: Page } | { ok: false; failure: ReadFailure };
+
+const client = () => new ContextDev({ apiKey: env.CONTEXT_DEV_API_KEY });
+
+export const hostOf = (url: string) =>
+	new URL(url).hostname.replace(/^www\./, "");
+
+function publishedDate(raw: string | undefined): SourceDate | undefined {
+	// Keep the day the page states; converting time zones could shift it.
+	const day = raw?.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+	const time = raw === undefined ? Number.NaN : Date.parse(raw);
+	const value =
+		day ??
+		(Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10));
+	return value === null || value === undefined
+		? undefined
+		: { value, kind: "published", from: "page" };
+}
+
+/**
+ * Reads a public page without its menus and footers. Working out which part is
+ * the article can go wrong, so if that leaves nothing, or drops `words` that
+ * should be on the page, the whole page is read too and wins if it has more.
+ */
+export async function readPage(
+	url: string,
+	maxAgeMs: number,
+	words: readonly string[] = [],
+): Promise<Reading> {
+	const found = (reading: Reading) => {
+		if (!reading.ok) return -1;
+		const find = locator(reading.page.text);
+		return words.filter((one) => find(one) !== null).length;
+	};
+	const article = await scrape(url, maxAgeMs, true);
+	if (!article.ok && article.failure !== "empty") return article;
+	if (found(article) === words.length) return article;
+	const whole = await scrape(url, maxAgeMs, false);
+	return found(whole) > found(article) ? whole : article;
+}
+
+/**
+ * Lasting problems come back as a failure to explain to the user; passing ones
+ * (rate limits, outages) throw, so the job is retried.
+ */
+async function scrape(
+	url: string,
+	maxAgeMs: number,
+	mainContentOnly: boolean,
+): Promise<Reading> {
+	let response: ContextDev.WebScrapeResponse;
+	try {
+		response = await client().web.scrape(
+			{
+				url,
+				maxAgeMs,
+				formats: { markdown: true },
+				markdownParams: { includeLinks: false, includeImages: false },
+				sharedParams: { mainContentOnly },
+			},
+			{ timeout: 60_000, maxRetries: 1 },
+		);
+	} catch (error) {
+		// 400 and 403: this address can't be read, now or later.
+		if (
+			error instanceof ContextDev.BadRequestError ||
+			error instanceof ContextDev.PermissionDeniedError
+		) {
+			return { ok: false, failure: "blocked" };
+		}
+		throw error;
+	}
+	const { markdown, metadata } = response;
+	if (!markdown.success || !markdown.data) {
+		return { ok: false, failure: failureOf(markdown.error_code) };
+	}
+	const { text, blocks } = pageText(markdown.data);
+	if (text === "") return { ok: false, failure: "empty" };
+	if (!fitsInSnapshot({ text, blocks })) {
+		return { ok: false, failure: "too_long" };
+	}
+	const title = metadata.title?.trim();
+	const date = publishedDate(metadata.publishedTime);
+	return {
+		ok: true,
+		page: {
+			url: response.url,
+			text,
+			blocks,
+			publisher: metadata.siteName?.trim() || hostOf(response.url),
+			retrievedAt: Date.now() - response.cache_metadata.age_ms,
+			...(title ? { title } : {}),
+			...(date ? { date } : {}),
+		},
+	};
+}
+
+function failureOf(code: string | undefined): ReadFailure {
+	if (code?.includes("NOT_FOUND")) return "not_found";
+	if (code === "WEBSITE_BLOCKED") return "blocked";
+	if (code === undefined || code === "UNSUPPORTED_CONTENT") return "empty";
+	return "unavailable";
+}
+
+export type Found = { url: string; title: string };
+
+export async function searchWeb(query: string): Promise<Found[]> {
+	const { results } = await client().search(
+		{ query, index: { id: "web" }, limit: 8 },
+		{ timeout: 30_000, maxRetries: 1 },
+	);
+	return results.map(({ url, title }) => ({ url, title }));
+}

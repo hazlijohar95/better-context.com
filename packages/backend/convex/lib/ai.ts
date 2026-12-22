@@ -1,41 +1,47 @@
 import Anthropic from "@anthropic-ai/sdk";
-import ContextDev from "context.dev";
-import OpenAI from "openai";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import type { z } from "zod";
+import { env } from "../_generated/server";
 
-// Provider clients for Convex actions. Keys live in the Convex deployment's
-// environment, never in the browser: `pnpm --filter @better-context/backend exec convex env set NAME value`.
+const MODEL = "claude-opus-5-6";
 
-export const PROVIDER_ENV = {
-	openai: "OPENAI_API_KEY",
-	anthropic: "ANTHROPIC_API_KEY",
-	deepseek: "DEEPSEEK_API_KEY",
-	contextDev: "CONTEXT_DEV_API_KEY",
-} as const;
-
-export type Provider = keyof typeof PROVIDER_ENV;
-
-function requireKey(provider: Provider): string {
-	const name = PROVIDER_ENV[provider];
-	const value = process.env[name];
-	if (!value) {
-		throw new Error(
-			`${name} is not set on this Convex deployment. Run: pnpm --filter @better-context/backend exec convex env set ${name} <key>`,
-		);
-	}
-	return value;
-}
-
-export const openai = () => new OpenAI({ apiKey: requireKey("openai") });
-
-export const anthropic = () =>
-	new Anthropic({ apiKey: requireKey("anthropic") });
-
-// DeepSeek serves an OpenAI-compatible API.
-export const deepseek = () =>
-	new OpenAI({
-		apiKey: requireKey("deepseek"),
-		baseURL: "https://api.deepseek.com",
+/**
+ * One question, one answer in the shape of `schema`. Throws when there is no
+ * usable answer, so the job that asked is retried or reported as failed.
+ */
+export async function ask<Schema extends z.ZodType>(options: {
+	schema: Schema;
+	system: string;
+	user: string;
+	effort: "low" | "medium";
+}): Promise<z.infer<Schema>> {
+	const workspace = env.ANTHROPIC_WORKSPACE_ID;
+	const client = new Anthropic({
+		apiKey: env.ANTHROPIC_API_KEY,
+		...(workspace
+			? { defaultHeaders: { "anthropic-workspace-id": workspace } }
+			: {}),
 	});
-
-export const contextDev = () =>
-	new ContextDev({ apiKey: requireKey("contextDev") });
+	const response = await client.beta.messages.parse({
+		model: MODEL,
+		max_tokens: 16_000,
+		// If a safety classifier declines the request, another model answers it.
+		betas: ["server-side-fallback-2026-07-01"],
+		fallbacks: "default",
+		system: options.system,
+		messages: [{ role: "user", content: options.user }],
+		output_config: {
+			effort: options.effort,
+			format: betaZodOutputFormat(options.schema),
+		},
+	});
+	console.log("model usage", {
+		model: response.model,
+		input: response.usage.input_tokens,
+		output: response.usage.output_tokens,
+	});
+	if (response.stop_reason !== "end_turn" || response.parsed_output === null) {
+		throw new Error(`No usable answer: ${response.stop_reason}`);
+	}
+	return response.parsed_output;
+}
