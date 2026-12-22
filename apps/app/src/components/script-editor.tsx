@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import type { PlacedClaim } from "../lib/claims";
+import { pasteLinks } from "../lib/paste";
 import { countWords, speakingTime, WORDS_A_MINUTE } from "../lib/words";
 import { glide, ownPane } from "./screen";
 
@@ -77,13 +78,14 @@ export function ScriptEditor({
 				</div>
 				<textarea
 					ref={field}
-					aria-label="Script"
+					aria-label="Draft"
 					aria-describedby="script-hint"
-					placeholder="Write or paste your script"
+					placeholder="Write or paste your draft, links and all"
 					className={`absolute inset-0 size-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-kumo-subtle ${TYPE}`}
 					value={text}
 					readOnly={readOnly}
 					onChange={(event) => onChange(event.target.value)}
+					onPaste={pasteLinks}
 					onClick={pick}
 					onKeyUp={(event) => {
 						if (MOVES.test(event.key)) pick();

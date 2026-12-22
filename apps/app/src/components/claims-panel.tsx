@@ -1,5 +1,10 @@
 import { api } from "@better-context/backend/api";
-import { CLAIM_DAYS, CLAIMS } from "@better-context/backend/lib/plan";
+import {
+	CLAIM_DAYS,
+	CLAIMS,
+	CLAIMS_AT_ONCE,
+	FREE_CLAIMS,
+} from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import {
@@ -10,9 +15,10 @@ import {
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { useBlocked } from "../lib/access";
+import { useAccess } from "../lib/access";
 import { attempt } from "../lib/act";
 import { needsYou, type PlacedClaim, summary } from "../lib/claims";
+import { useOffline } from "../lib/connection";
 import { ClaimRow, type Decide, LOOKS } from "./claim-row";
 import { Panel } from "./screen";
 
@@ -31,22 +37,23 @@ export function ClaimsPanel({
 	current,
 	setCurrent,
 	decide,
-	post,
+	finish,
 	download,
 }: {
 	check: Check;
 	placed: readonly PlacedClaim[];
 	loading: boolean;
-	/** Why the script can't be checked right now. */
+	/** Why the draft can't be checked right now. */
 	note: string | null;
 	/** Runs the check again, when it can be. */
 	again: (() => void) | null;
 	current: string | null;
 	setCurrent: (id: string | null) => void;
 	decide: Decide;
-	post: () => void;
+	finish: () => void;
 	download: () => void;
 }) {
+	const { state } = useAccess();
 	const [unfolded, setUnfolded] = useState(false);
 	const todo = placed.filter(
 		(one) => needsYou(one) || one.standing === "working",
@@ -107,7 +114,7 @@ export function ClaimsPanel({
 					<Banner
 						variant="error"
 						title="The check didn’t finish"
-						description="Your script is safe."
+						description="Your draft is safe."
 						action={
 							again && (
 								<Button size="sm" onClick={again}>
@@ -120,14 +127,37 @@ export function ClaimsPanel({
 				{check?.skipped && (
 					<Banner
 						variant="alert"
-						description={`${check.skipped} ${check.skipped === 1 ? "claim wasn’t" : "claims weren’t"} checked: you’ve used your ${CLAIMS} claims for these ${CLAIM_DAYS} days.`}
+						description={`${check.skipped} ${check.skipped === 1 ? "claim wasn’t" : "claims weren’t"} checked: ${
+							state === "none"
+								? `the free check covers ${FREE_CLAIMS}.`
+								: `you’ve used your ${CLAIMS} claims for these ${CLAIM_DAYS} days.`
+						}`}
+					/>
+				)}
+				{check?.left && !check.skipped && (
+					<Banner
+						title={`${check.left} more ${check.left === 1 ? "claim" : "claims"} to check`}
+						description={`One check covers ${CLAIMS_AT_ONCE} new claims.`}
+						action={
+							again && (
+								<Button size="sm" onClick={again}>
+									{check.left > CLAIMS_AT_ONCE
+										? `Check the next ${CLAIMS_AT_ONCE}`
+										: "Check the rest"}
+								</Button>
+							)
+						}
 					/>
 				)}
 				{failed.length > 1 && <RetryAll placed={failed} />}
 				{finished && (
 					<div className="flex flex-wrap gap-2">
-						<Button variant="primary" icon={PaperPlaneTiltIcon} onClick={post}>
-							Write the post
+						<Button
+							variant="primary"
+							icon={PaperPlaneTiltIcon}
+							onClick={finish}
+						>
+							Copy it with its sources
 						</Button>
 						<Button icon={DownloadSimpleIcon} onClick={download}>
 							Download sources
@@ -209,13 +239,13 @@ function headline(
 		if (check?.state === "spotted") {
 			return {
 				title: "Nothing to source",
-				detail: "There are no factual claims in this script.",
+				detail: "There are no factual claims in this draft.",
 			};
 		}
 		return {
-			title: "Check your script",
+			title: "Check your draft",
 			detail:
-				"Each factual claim gets a verdict, with the exact words behind it. The script goes to Anthropic’s AI; only searches about its claims go to a search engine.",
+				"Each factual claim is checked against the page you link to, your Library and the web. Quotes are compared word for word. Your draft goes to Anthropic’s AI; only searches about its claims go to a search engine.",
 		};
 	}
 	if (open > 0) {
@@ -225,19 +255,22 @@ function headline(
 		};
 	}
 	const changed = placed.some(({ standing }) => standing === "changed");
+	const more = Boolean(check?.left || check?.skipped);
+	if (more)
+		return { title: "Nothing left to look at", detail: summary(placed) };
 	return changed
 		? {
 				title: "Nothing left to look at",
 				detail:
 					"Some lines aren’t the ones we checked any more. Check the changes to be sure of them.",
 			}
-		: { title: "Your script is ready", detail: summary(placed) };
+		: { title: "Every claim we found is settled", detail: summary(placed) };
 }
 
 /** Claims fail together when something was down, so they go again together. */
 function RetryAll({ placed }: { placed: readonly PlacedClaim[] }) {
 	const [busy, setBusy] = useState(false);
-	const blocked = useBlocked();
+	const offline = useOffline();
 	const retry = useMutation(api.checks.retry);
 	return (
 		<Banner
@@ -248,8 +281,8 @@ function RetryAll({ placed }: { placed: readonly PlacedClaim[] }) {
 				<Button
 					size="sm"
 					loading={busy}
-					disabled={blocked !== null}
-					title={blocked ?? undefined}
+					disabled={offline}
+					title={offline ? "You’re offline" : undefined}
 					onClick={async () => {
 						setBusy(true);
 						await attempt(

@@ -10,7 +10,7 @@ import { useState } from "react";
 import { DataTable, LoadingRows, OpenRow } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
-import { useBlocked } from "../lib/access";
+import { useCheckBlocked } from "../lib/access";
 import { attempt, offerUndo } from "../lib/act";
 import { useRemoveScript } from "../lib/optimistic";
 
@@ -24,28 +24,28 @@ function ScriptList() {
 
 	const removeOne = async (scriptId: Id<"scripts">) => {
 		const done = await attempt(
-			"The script wasn’t removed",
+			"The draft wasn’t removed",
 			remove({ scriptId }),
 		);
 		if (done === undefined) return;
-		offerUndo("Script removed", () => {
-			void attempt("The script wasn’t restored", restore({ scriptId }));
+		offerUndo("Draft removed", () => {
+			void attempt("The draft wasn’t restored", restore({ scriptId }));
 		});
 	};
 
 	return (
 		<>
-			<PageTitle>Scripts</PageTitle>
+			<PageTitle>Drafts</PageTitle>
 			<TopBar actions={scripts?.length !== 0 && <NewScript />}>
-				<ScreenTitle>Scripts</ScreenTitle>
+				<ScreenTitle>Drafts</ScreenTitle>
 			</TopBar>
 			<Page>
 				{scripts === undefined ? (
-					<LoadingRows label="Loading your scripts" />
+					<LoadingRows label="Loading your drafts" />
 				) : scripts.length === 0 ? (
 					<div className="flex flex-col items-center gap-4 px-4 py-16 text-center">
 						<p className="text-kumo-subtle">
-							No scripts yet. Start one and paste your text to check its facts.
+							No drafts yet. Start one and paste your text to check its facts.
 						</p>
 						<NewScript />
 					</div>
@@ -53,7 +53,7 @@ function ScriptList() {
 					<DataTable
 						head={
 							<>
-								<Table.Head>Script</Table.Head>
+								<Table.Head>Draft</Table.Head>
 								<Table.Head className="hidden @3xl:table-cell">
 									Opening
 								</Table.Head>
@@ -110,7 +110,7 @@ function ScriptList() {
 
 function NewScript() {
 	const create = useMutation(api.scripts.create);
-	const blocked = useBlocked();
+	const blocked = useCheckBlocked();
 	const navigate = useNavigate();
 	const [busy, setBusy] = useState(false);
 	return (
@@ -124,7 +124,7 @@ function NewScript() {
 			onClick={async () => {
 				setBusy(true);
 				const scriptId = await attempt(
-					"The script wasn’t created",
+					"The draft wasn’t created",
 					create({ body: "" }),
 				);
 				setBusy(false);
@@ -133,7 +133,7 @@ function NewScript() {
 				}
 			}}
 		>
-			New script
+			New draft
 		</Button>
 	);
 }

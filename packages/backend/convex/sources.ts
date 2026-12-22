@@ -17,10 +17,12 @@ import {
 	userQuery,
 } from "./lib/functions";
 import { parseLink } from "./lib/input";
+import { shelve } from "./lib/library";
 import { spend } from "./lib/limits";
 import { fitsInSnapshot, pastedText } from "./lib/pageText";
 import { keptQuotes, quoteView, sourceView } from "./lib/views";
 import { readPage } from "./lib/web";
+import { reportJob } from "./problems";
 import { vBlock, vDate, vReadFailure } from "./schema";
 import { work } from "./work";
 
@@ -107,46 +109,51 @@ export const save = paidMutation({
 		/** Words selected on the page, so reading it can make sure to get them. */
 		words: v.optional(v.string()),
 	},
-	handler: async (ctx, args) => {
-		const link = parseLink(args.url.trim());
-		if (link.kind !== "link") {
-			return fail(
-				"refused",
-				link.kind === "invalid" ? link.reason : "That isn’t a link.",
-			);
-		}
-		const existing = await ctx.db
-			.query("sources")
-			.withIndex("by_user_and_url", (q) =>
-				q.eq("userId", ctx.userId).eq("url", link.url),
-			)
-			.first();
-		if (existing) {
-			const already =
-				existing.savedAt !== undefined && existing.deletedAt === undefined;
-			if (!already) {
-				await ctx.db.patch("sources", existing._id, {
-					savedAt: Date.now(),
-					deletedAt: undefined,
-				});
-			}
-			if (existing.status === "failed") {
-				await read(ctx, existing._id, args.words);
-			}
-			return { sourceId: existing._id, already };
-		}
-		const sourceId = await ctx.db.insert("sources", {
-			userId: ctx.userId,
-			url: link.url,
-			origin: "web",
-			status: "reading",
-			publisher: link.host,
-			savedAt: Date.now(),
-		});
-		await read(ctx, sourceId, args.words);
-		return { sourceId, already: false };
-	},
+	handler: (ctx, args) => saveLink(ctx, args.url, args.words),
 });
+
+export async function saveLink(
+	ctx: MutationCtx & { userId: Id<"users"> },
+	address: string,
+	words?: string,
+): Promise<{ sourceId: Id<"sources">; already: boolean }> {
+	const link = parseLink(address.trim());
+	if (link.kind !== "link") {
+		return fail(
+			"refused",
+			link.kind === "invalid" ? link.reason : "That isn’t a link.",
+		);
+	}
+	const existing = await ctx.db
+		.query("sources")
+		.withIndex("by_user_and_url", (q) =>
+			q.eq("userId", ctx.userId).eq("url", link.url),
+		)
+		.first();
+	if (existing) {
+		const already =
+			existing.savedAt !== undefined && existing.deletedAt === undefined;
+		if (!already) {
+			await ctx.db.patch("sources", existing._id, {
+				savedAt: Date.now(),
+				deletedAt: undefined,
+			});
+			await shelve(ctx, existing._id);
+		}
+		if (existing.status === "failed") await read(ctx, existing._id, words);
+		return { sourceId: existing._id, already };
+	}
+	const sourceId = await ctx.db.insert("sources", {
+		userId: ctx.userId,
+		url: link.url,
+		origin: "web",
+		status: "reading",
+		publisher: link.host,
+		savedAt: Date.now(),
+	});
+	await read(ctx, sourceId, words);
+	return { sourceId, already: false };
+}
 
 async function read(
 	ctx: MutationCtx & { userId: Id<"users"> },
@@ -225,6 +232,48 @@ export const savePasted = paidMutation({
 			snapshotId,
 			...(title ? { title } : {}),
 		});
+		await shelve(ctx, sourceId);
+		return { sourceId };
+	},
+});
+
+/**
+ * A document of the user's own, such as a report, a brief or a transcript. The
+ * browser takes the text out of the file, so the file itself is never uploaded.
+ */
+export const saveFile = paidMutation({
+	args: { name: v.string(), text: v.string() },
+	handler: async (ctx, args) => {
+		const { text, blocks } = pastedText(args.text);
+		if (text === "") {
+			fail(
+				"refused",
+				"There’s no text in this file. If it’s a scan, it needs text recognition first.",
+			);
+		}
+		if (!fitsInSnapshot({ text, blocks })) {
+			fail("refused", "This file is too long to keep in one piece. Split it.");
+		}
+		await spend(ctx, "readPage", ctx.userId, "That’s a lot of files today.");
+		const title = args.name.trim().slice(0, 200) || "Untitled file";
+		const now = Date.now();
+		const sourceId = await ctx.db.insert("sources", {
+			userId: ctx.userId,
+			origin: "file",
+			status: "ready",
+			publisher: title.replace(/\.[a-z0-9]{1,5}$/i, ""),
+			title,
+			savedAt: now,
+		});
+		const snapshotId = await ctx.db.insert("snapshots", {
+			userId: ctx.userId,
+			sourceId,
+			text,
+			blocks,
+			retrievedAt: now,
+		});
+		await ctx.db.patch("sources", sourceId, { snapshotId });
+		await shelve(ctx, sourceId);
 		return { sourceId };
 	},
 });
@@ -258,6 +307,7 @@ export const remove = userMutation({
 	handler: async (ctx, args) => {
 		const source = mine(ctx, await ctx.db.get("sources", args.sourceId));
 		await ctx.db.patch("sources", source._id, { deletedAt: Date.now() });
+		await shelve(ctx, source._id);
 	},
 });
 
@@ -266,6 +316,7 @@ export const restore = userMutation({
 	handler: async (ctx, args) => {
 		const source = mine(ctx, await ctx.db.get("sources", args.sourceId));
 		await ctx.db.patch("sources", source._id, { deletedAt: undefined });
+		await shelve(ctx, source._id);
 	},
 });
 
@@ -325,6 +376,7 @@ export const readDone = internalMutation({
 			status: "ready",
 			snapshotId,
 		});
+		await shelve(ctx, sourceId);
 		return null;
 	},
 });
@@ -352,12 +404,34 @@ export const readGaveUp = internalMutation({
 		result: vResultValidator,
 	},
 	returns: v.null(),
-	handler: async (ctx, { context }): Promise<null> => {
+	handler: async (ctx, { context, result }): Promise<null> => {
+		await reportJob(ctx, "page", result);
 		const source = await ctx.db.get("sources", context.sourceId);
 		if (source?.status === "reading") {
 			await ctx.db.patch("sources", source._id, {
 				status: "failed",
 				failure: "unavailable",
+			});
+		}
+		return null;
+	},
+});
+
+/**
+ * Marks what is in the Library already, so checks find it. Run once after the
+ * version that added `snapshots.library`: `convex run sources:shelveAll`
+ */
+export const shelveAll = internalMutation({
+	args: { cursor: v.optional(v.union(v.string(), v.null())) },
+	returns: v.null(),
+	handler: async (ctx, { cursor = null }): Promise<null> => {
+		const { page, isDone, continueCursor } = await ctx.db
+			.query("sources")
+			.paginate({ numItems: 8, cursor });
+		for (const { _id } of page) await shelve(ctx, _id);
+		if (!isDone) {
+			await ctx.scheduler.runAfter(0, internal.sources.shelveAll, {
+				cursor: continueCursor,
 			});
 		}
 		return null;

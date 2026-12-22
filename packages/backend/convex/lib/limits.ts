@@ -12,12 +12,16 @@ export const limits = new RateLimiter(components.rateLimiter, {
 	readPage: { kind: "token bucket", rate: 200, period: DAY, capacity: 60 },
 	check: { kind: "token bucket", rate: 30, period: DAY, capacity: 10 },
 	claim: { kind: "fixed window", rate: CLAIMS, period: CLAIM_DAYS * DAY },
+	retry: { kind: "token bucket", rate: 100, period: DAY, capacity: 60 },
+	/** For everyone together: the most a day of free checks can cost. */
+	freeCheck: { kind: "fixed window", rate: 50, period: DAY },
+	event: { kind: "token bucket", rate: 100, period: DAY, capacity: 40 },
 	invite: { kind: "token bucket", rate: 50, period: DAY, capacity: 20 },
 });
 
 export async function spend(
 	ctx: MutationCtx,
-	name: "readPage" | "check" | "claim" | "invite",
+	name: "readPage" | "check" | "claim" | "invite" | "event" | "retry",
 	userId: Id<"users">,
 	what: string,
 ): Promise<void> {

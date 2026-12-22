@@ -1,6 +1,6 @@
 import { api } from "@better-context/backend/api";
 import type { Id } from "@better-context/backend/dataModel";
-import { type Citable, sourcesFile } from "@better-context/backend/lib/cite";
+import { sourcesFile } from "@better-context/backend/lib/cite";
 import { MAX_SCRIPT } from "@better-context/backend/lib/input";
 import type { Span } from "@better-context/backend/lib/locate";
 import { Banner } from "@cloudflare/kumo/components/banner";
@@ -23,11 +23,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { claimButton, type Decide, LOOKS } from "../components/claim-row";
 import { ClaimsPanel, HEADLINE } from "../components/claims-panel";
+import { Finish } from "../components/finish";
 import { PageTitle } from "../components/page-title";
-import { PostDialog } from "../components/post-dialog";
 import { LoadingText, Split, TopBar } from "../components/screen";
 import { ScriptEditor } from "../components/script-editor";
-import { useBlocked } from "../lib/access";
+import { useCheckBlocked } from "../lib/access";
 import {
 	attempt,
 	copy,
@@ -37,7 +37,7 @@ import {
 	toasts,
 } from "../lib/act";
 import {
-	isBacked,
+	citesOf,
 	needsYou,
 	type PlacedClaim,
 	placeClaims,
@@ -49,7 +49,7 @@ import { cutRange } from "../lib/words";
 
 export const Route = createFileRoute("/scripts/$scriptId")({
 	validateSearch: z.object({
-		/** Set when the script was just pasted to be checked. */
+		/** Set when the draft was just pasted to be checked. */
 		check: z.literal(1).optional().catch(undefined),
 		/** The claim that is open, so coming back from its source finds it again. */
 		claim: z.string().optional().catch(undefined),
@@ -66,7 +66,7 @@ function ScriptPage() {
 		return (
 			<>
 				<TopBar>{null}</TopBar>
-				<LoadingText label="Opening the script" />
+				<LoadingText label="Opening the draft" />
 			</>
 		);
 	}
@@ -79,7 +79,7 @@ function Editor({ script }: { script: Script }) {
 	const { text, setText } = editing;
 	const claims = useQuery(api.scripts.claims, { scriptId });
 	const startCheck = useMutation(api.checks.start);
-	const blocked = useBlocked();
+	const blocked = useCheckBlocked(scriptId);
 	const offline = useOffline();
 	const navigate = useNavigate();
 	const { check: checkOnArrival, claim: wanted } = Route.useSearch();
@@ -94,7 +94,7 @@ function Editor({ script }: { script: Script }) {
 	const keepLine = useKeepLine();
 	const [starting, setStarting] = useState(false);
 	const [history, setHistory] = useState(false);
-	const [posting, setPosting] = useState(false);
+	const [finishing, setFinishing] = useState(false);
 	/** Which side a narrow screen shows; a wide one has both. */
 	const [side, setSide] = useState<"work" | "panel">("work");
 	const field = useRef<HTMLTextAreaElement>(null);
@@ -109,7 +109,8 @@ function Editor({ script }: { script: Script }) {
 		script.check?.state === "spotted" &&
 		script.check.revision === script.revision &&
 		script.body === text &&
-		!script.check.skipped;
+		!script.check.skipped &&
+		!script.check.left;
 
 	// When a check ends, open the first line that needs a decision.
 	const wasWorking = useRef(false);
@@ -149,7 +150,7 @@ function Editor({ script }: { script: Script }) {
 		if (!input) return;
 		input.focus({ preventScroll: true });
 		input.setSelectionRange(start, end);
-		// On a narrow screen the script may be out of view, and can't be typed in.
+		// On a narrow screen the draft may be out of view, and can't be typed in.
 		const typed =
 			document.activeElement === input &&
 			document.execCommand(
@@ -195,8 +196,8 @@ function Editor({ script }: { script: Script }) {
 			if (changed === undefined || field.current?.value !== changed) {
 				toasts.add({
 					title: field.current
-						? "The script has changed since"
-						: "That script isn’t open any more",
+						? "The draft has changed since"
+						: "That draft isn’t open any more",
 					description: "What it said before is in Earlier versions.",
 				});
 				return;
@@ -264,22 +265,27 @@ function Editor({ script }: { script: Script }) {
 								? "Checking"
 								: script.check?.state === "spotted" && !unchanged
 									? "Check changes"
-									: "Check script"}
+									: "Check draft"}
 						</Button>
 						<Button
 							size="sm"
 							className="max-@3xl:hidden"
 							icon={PaperPlaneTiltIcon}
-							disabled={text.trim() === ""}
-							onClick={() => setPosting(true)}
+							disabled={text.trim() === "" || editing.conflict !== null}
+							title={
+								text.trim() === ""
+									? "Write or paste something first"
+									: undefined
+							}
+							onClick={() => setFinishing(true)}
 						>
-							Post
+							Finish
 						</Button>
 						<ScriptMenu
 							title={script.title}
 							text={text}
 							placed={placed}
-							openPost={() => setPosting(true)}
+							openFinish={() => setFinishing(true)}
 							openHistory={() => setHistory(true)}
 						/>
 					</>
@@ -287,20 +293,13 @@ function Editor({ script }: { script: Script }) {
 			>
 				<h1 className="sr-only">{script.title}</h1>
 				<Title script={script} />
-				{!editing.conflict && (
-					<Saved
-						state={editing.state}
-						offline={offline}
-						error={editing.error}
-						retry={editing.retry}
-					/>
-				)}
+				{!editing.conflict && <Saved state={editing.state} offline={offline} />}
 			</TopBar>
 			{editing.conflict && (
 				<div className="px-4 py-3">
 					<Banner
 						variant="alert"
-						title="This script was changed somewhere else"
+						title="This draft was changed somewhere else"
 						description="Choose which one to keep. The other stays in Earlier versions."
 						action={
 							<div className="flex gap-2">
@@ -315,12 +314,27 @@ function Editor({ script }: { script: Script }) {
 					/>
 				</div>
 			)}
+			{editing.state === "failed" && !editing.conflict && (
+				<div className="px-4 py-3">
+					<Banner
+						role="alert"
+						variant="error"
+						title="Not saved"
+						description={editing.error}
+						action={
+							<Button size="sm" onClick={editing.retry}>
+								Try again
+							</Button>
+						}
+					/>
+				</div>
+			)}
 			<div className="border-b border-kumo-hairline px-4 py-2 @4xl:hidden">
 				<Tabs
 					size="sm"
 					className="w-full"
 					tabs={[
-						{ value: "work", label: "Script" },
+						{ value: "work", label: "Draft" },
 						{
 							value: "panel",
 							label: open > 0 ? `Claims, ${open} to do` : "Claims",
@@ -342,7 +356,7 @@ function Editor({ script }: { script: Script }) {
 						current={current}
 						setCurrent={setCurrent}
 						decide={decide}
-						post={() => setPosting(true)}
+						finish={() => setFinishing(true)}
 						download={() => downloadSources(script.title, placed)}
 					/>
 				}
@@ -370,13 +384,14 @@ function Editor({ script }: { script: Script }) {
 					</Button>
 				</div>
 			)}
-			{posting && (
-				<PostDialog
+			{finishing && (
+				<Finish
 					scriptId={scriptId}
+					title={script.title}
 					caption={script.caption ?? ""}
-					quotes={usedSources(placed.filter(isBacked))}
-					open={open}
-					close={() => setPosting(false)}
+					text={text}
+					placed={placed}
+					close={() => setFinishing(false)}
 				/>
 			)}
 			{history && (
@@ -401,7 +416,7 @@ function Title({ script }: { script: Script }) {
 	useEffect(() => setTitle(script.title), [script.title]);
 	return (
 		<input
-			aria-label="Script title"
+			aria-label="Draft title"
 			className="field-sizing-content max-w-full min-w-24 truncate rounded-md px-1.5 py-1 text-base font-semibold outline-none hover:bg-kumo-tint focus:bg-kumo-base focus:ring focus:ring-kumo-line"
 			value={title}
 			maxLength={200}
@@ -420,20 +435,14 @@ function Title({ script }: { script: Script }) {
 	);
 }
 
-function Saved({
-	state,
-	offline,
-	error,
-	retry,
-}: {
-	state: SaveState;
-	offline: boolean;
-	error: string | null;
-	retry: () => void;
-}) {
+/** When saving fails, the screen says so in a banner instead. */
+function Saved({ state, offline }: { state: SaveState; offline: boolean }) {
 	const slow = useLasting(state === "saving", 5_000);
 	return (
-		<p className="shrink-0 text-sm text-kumo-subtle" role="status">
+		<p
+			className="sr-only shrink-0 text-sm text-kumo-subtle @2xl:not-sr-only"
+			role="status"
+		>
 			{state === "saved" && "Saved"}
 			{state === "saving" &&
 				(offline
@@ -441,14 +450,6 @@ function Saved({
 					: slow
 						? "Still saving, kept in this browser"
 						: "Saving…")}
-			{state === "failed" && (
-				<span className="text-kumo-danger">
-					Not saved. {error}{" "}
-					<button type="button" className="underline" onClick={retry}>
-						Try again
-					</button>
-				</span>
-			)}
 		</p>
 	);
 }
@@ -457,13 +458,13 @@ function ScriptMenu({
 	title,
 	text,
 	placed,
-	openPost,
+	openFinish,
 	openHistory,
 }: {
 	title: string;
 	text: string;
 	placed: readonly PlacedClaim[];
-	openPost: () => void;
+	openFinish: () => void;
 	openHistory: () => void;
 }) {
 	const cites = usedSources(placed);
@@ -476,7 +477,7 @@ function ScriptMenu({
 						variant="ghost"
 						shape="square"
 						icon={<DotsThreeIcon weight="bold" />}
-						aria-label="More for this script"
+						aria-label="More for this draft"
 					/>
 				}
 			/>
@@ -484,15 +485,15 @@ function ScriptMenu({
 				<DropdownMenu.Item
 					icon={PaperPlaneTiltIcon}
 					disabled={text.trim() === ""}
-					onClick={openPost}
+					onClick={openFinish}
 				>
-					Write the post
+					Finish
 				</DropdownMenu.Item>
 				<DropdownMenu.Item
 					icon={CopyIcon}
-					onClick={() => copy(text, "Script copied")}
+					onClick={() => copy(text, "Draft copied")}
 				>
-					Copy script
+					Copy draft
 				</DropdownMenu.Item>
 				<DropdownMenu.Item
 					icon={DownloadSimpleIcon}
@@ -523,15 +524,15 @@ function downloadSources(title: string, placed: readonly PlacedClaim[]) {
 	);
 }
 
-/** Evidence for the lines still in the script, each quote once. */
-function usedSources(placed: readonly PlacedClaim[]): Citable[] {
-	const byId = new Map<string, Citable>();
-	for (const { claim, span } of placed) {
-		if (!span) continue;
-		for (const quote of claim.evidence) byId.set(quote._id, quote.cite);
-	}
-	return [...byId.values()];
-}
+/** What the lines still in the draft rest on, each quote once. */
+const usedSources = (placed: readonly PlacedClaim[]) => [
+	...new Map(
+		placed
+			.filter(({ span }) => span !== null)
+			.flatMap(citesOf)
+			.map((cite) => [`${cite.publisher} ${cite.text}`, cite]),
+	).values(),
+];
 
 const REASONS = {
 	check: "Checked",

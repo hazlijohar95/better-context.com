@@ -1,6 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import type { Citable } from "./cite";
+import type { Checked } from "./fixes";
 
 /** What the app shows and exports for a quote. */
 export type QuoteView = Pick<
@@ -21,6 +22,7 @@ export function citable(
 		publisher: source.publisher,
 		retrievedAt: quote.retrievedAt,
 		pasted: source.origin === "pasted",
+		...(source.origin === "file" ? { file: true as const } : {}),
 		...(quote.caveat ? { caveat: quote.caveat.text } : {}),
 		...(date ? { date } : {}),
 		...(source.title ? { title: source.title } : {}),
@@ -68,4 +70,59 @@ export function sourceView({
 	...source
 }: Doc<"sources">): SourceView {
 	return source;
+}
+
+/** A claim with everything found for it, as the app shows it. */
+export async function claimView(
+	ctx: Pick<QueryCtx, "db">,
+	{
+		userId: _user,
+		queries: _queries,
+		nearby: _nearby,
+		given: _given,
+		...claim
+	}: Doc<"claims">,
+) {
+	const rows = await ctx.db
+		.query("evidence")
+		.withIndex("by_claim", (q) => q.eq("claimId", claim._id))
+		.take(20);
+	const quotes = await Promise.all(
+		rows.map(async ({ role, said, match, quoteId }) => {
+			const quote = await ctx.db.get("quotes", quoteId);
+			const source = quote && (await ctx.db.get("sources", quote.sourceId));
+			return quote && source
+				? { role, said, match, ...quoteView(source, quote) }
+				: null;
+		}),
+	);
+	const found = quotes.filter((quote) => quote !== null);
+	return {
+		...claim,
+		links: claim.links ?? [],
+		quotations: (claim.quotations ?? []).map((said) => {
+			const row = found.find((quote) => quote.said === said);
+			return row?.match
+				? { said, found: { match: row.match, quote: row } }
+				: { said, found: undefined };
+		}),
+		evidence: found.filter((quote) => quote.said === undefined),
+	};
+}
+
+export type ClaimView = Awaited<ReturnType<typeof claimView>>;
+
+/** The same claim as fixes.ts looks at it. */
+export function checked(claim: ClaimView): Checked {
+	return {
+		text: claim.text,
+		verdict: claim.verdict,
+		suggestion: claim.suggestion,
+		links: claim.links,
+		quotations: claim.quotations.map(({ said, found }) => ({
+			said,
+			found: found && { match: found.match, words: found.quote.cite.text },
+		})),
+		evidence: claim.evidence.map(({ role, cite }) => ({ role, url: cite.url })),
+	};
 }

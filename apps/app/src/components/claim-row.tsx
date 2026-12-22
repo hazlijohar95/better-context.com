@@ -1,17 +1,23 @@
 import { api } from "@better-context/backend/api";
+import { plainText } from "@better-context/backend/lib/draft";
+import { emptyLinks } from "@better-context/backend/lib/fixes";
 import { Button } from "@cloudflare/kumo/components/button";
+import { Input } from "@cloudflare/kumo/components/input";
 import { Loader } from "@cloudflare/kumo/components/loader";
 import {
 	ArrowSquareOutIcon,
 	CheckCircleIcon,
 	CircleIcon,
 	FilmStripIcon,
+	LinkBreakIcon,
 	PencilSimpleIcon,
 	PlusIcon,
 	QuestionIcon,
+	QuotesIcon,
 	WarningCircleIcon,
 	XCircleIcon,
 } from "@phosphor-icons/react";
+import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import {
 	type ReactNode,
@@ -26,17 +32,22 @@ import { attempt } from "../lib/act";
 import {
 	byWeight,
 	type Claim,
+	type Fix,
+	fixFor,
 	needsYou,
 	type PlacedClaim,
 	type Standing,
 } from "../lib/claims";
+import { useOffline } from "../lib/connection";
+import { useAddFile } from "../lib/files";
 import { useKeepQuote } from "../lib/optimistic";
 import { compare, type Piece } from "../lib/words";
 import { ClipMaker } from "./clip-maker";
+import { FileButton } from "./file-button";
 import { Proof } from "./quote";
 import { glide, ownPane } from "./screen";
 
-/** What the user can do with a line. The script page carries it out. */
+/** What the user can do with a line. The draft page carries it out. */
 export type Decide = {
 	/** Puts other words in the line's place. */
 	reword: (placed: PlacedClaim, words: string) => void;
@@ -58,6 +69,24 @@ export const LOOKS: Record<
 		icon: <XCircleIcon weight="fill" className="text-kumo-danger" />,
 		ink: "text-kumo-danger",
 		line: "bg-kumo-danger",
+	},
+	misquoted: {
+		label: "The quote’s words differ",
+		icon: <QuotesIcon weight="fill" className="text-kumo-danger" />,
+		ink: "text-kumo-danger",
+		line: "bg-kumo-danger",
+	},
+	link: {
+		label: "Your link doesn’t say this",
+		icon: <LinkBreakIcon weight="bold" className="text-kumo-danger" />,
+		ink: "text-kumo-danger",
+		line: "bg-kumo-danger",
+	},
+	unquoted: {
+		label: "Quote not found",
+		icon: <QuotesIcon weight="fill" className="text-kumo-subtle" />,
+		ink: "text-kumo-subtle",
+		line: "bg-(--text-color-kumo-subtle)",
 	},
 	needs_context: {
 		label: "Needs context",
@@ -90,7 +119,7 @@ export const LOOKS: Record<
 		line: "bg-kumo-success",
 	},
 	reworded: {
-		label: "Reworded",
+		label: "Fixed",
 		icon: good,
 		ink: "",
 		line: "bg-kumo-success",
@@ -102,7 +131,7 @@ export const LOOKS: Record<
 		line: "bg-(--text-color-kumo-subtle)",
 	},
 	changed: {
-		label: "Not in your script any more",
+		label: "Changed or cut since the check",
 		icon: <PencilSimpleIcon className="text-kumo-subtle" />,
 		ink: "",
 		line: "bg-kumo-line",
@@ -114,6 +143,8 @@ const ROLES = {
 	limits: "Changes how to read it",
 	contradicts: "Goes against it",
 } as const;
+
+type Quote = Claim["evidence"][number];
 
 export const claimButton = (claimId: string) => `claim-${claimId}`;
 
@@ -128,10 +159,10 @@ export function ClaimRow({
 	onOpen: () => void;
 	decide: Decide;
 }) {
-	const { claim, standing } = placed;
+	const { claim, line, standing } = placed;
 	const row = useRef<HTMLLIElement>(null);
 	useEffect(() => {
-		// Only the panel moves. Scrolling anything else would take the script away.
+		// Only the panel moves. Scrolling anything else would take the draft away.
 		if (!open || !row.current) return;
 		ownPane(row.current)?.scrollTo({
 			top: row.current.offsetTop - 12,
@@ -163,7 +194,7 @@ export function ClaimRow({
 					</span>
 					{!shown && (
 						<span className="text-sm text-pretty text-kumo-subtle">
-							{claim.text}
+							{plainText(line)}
 						</span>
 					)}
 				</span>
@@ -184,7 +215,7 @@ export function ClaimRow({
 /** What is happening to a claim right now. */
 function step({ status, sites = [], pages = 0 }: Claim): string {
 	if (status === "waiting") return "Waiting its turn";
-	if (status === "searching") return "Searching for the original";
+	if (status === "searching") return "Looking in your sources and searching";
 	const named = sites.slice(0, 2);
 	const more = sites.length - named.length;
 	const whose =
@@ -198,20 +229,21 @@ function step({ status, sites = [], pages = 0 }: Claim): string {
 
 function Retry({ claim }: { claim: Claim }) {
 	const [busy, setBusy] = useState(false);
-	const blocked = useBlocked();
+	// Already counted, so it needs no plan.
+	const offline = useOffline();
 	const retry = useMutation(api.checks.retry);
 	return (
 		<>
-			<p>{claim.text}</p>
+			<p>{claim.plain ?? claim.text}</p>
 			<p className="text-kumo-subtle">
-				The pages or the check didn’t answer. The rest of your script isn’t
+				The pages or the check didn’t answer. The rest of your draft isn’t
 				affected.
 			</p>
 			<Button
 				className="self-start"
 				loading={busy}
-				disabled={blocked !== null}
-				title={blocked ?? undefined}
+				disabled={offline}
+				title={offline ? "You’re offline" : undefined}
 				onClick={async () => {
 					setBusy(true);
 					await attempt("We couldn’t try again", retry({ claimId: claim._id }));
@@ -224,33 +256,56 @@ function Retry({ claim }: { claim: Claim }) {
 	);
 }
 
-/** What to do about a line when there is no rewrite the sources would back. */
+/** What to do about a line when there is no fix the sources would back. */
 const NEXT: Partial<Record<Standing, string>> = {
 	contradicted:
 		"We don’t have a safe rewrite for this one. Correct the line, or cut it.",
 	needs_context:
 		"We don’t have a safe rewrite for this one. Add what’s missing, or cut the line.",
-	no_source: "Say it as your own view, find a source, or cut the line.",
+	misquoted: "Correct the quote, or cut it.",
+	link: "Link to a page that says this, or cut the line.",
+	unquoted:
+		"None of the pages we read has these words. Check the quote, or add where it’s from.",
+	no_source: "Add a source you know, say it as your own view, or cut the line.",
 };
 
 function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
-	const { claim, standing } = placed;
+	const { claim, facts, line, standing } = placed;
 	const open = needsYou(placed);
-	const rewrite =
-		open || standing === "reworded" ? claim.suggestion : undefined;
+	const fix = open ? fixFor(placed) : undefined;
+	// A new link changes nothing a reader sees, so there is nothing to compare.
+	const rewrite = fix && fix.kind !== "link" ? fix.to : undefined;
+	const empty = open ? emptyLinks(facts, line) : [];
 	return (
 		<>
 			{rewrite ? (
-				<Rewrite from={claim.text} to={rewrite} />
+				<Rewrite from={line} to={rewrite} />
+			) : standing === "reworded" ? (
+				<Rewrite from={facts.text} to={line} />
 			) : (
-				<p className={open ? "text-kumo-subtle" : ""}>{claim.text}</p>
+				<p className={open ? "text-kumo-subtle" : ""}>{plainText(line)}</p>
 			)}
-			{open && !rewrite && (
+			{empty.map(({ url, says }) => (
+				<p key={url}>
+					<a
+						href={url}
+						target="_blank"
+						rel="noreferrer"
+						className="text-kumo-link hover:underline"
+					>
+						{host(url)}
+					</a>{" "}
+					{says === "contradicts"
+						? "says something else."
+						: "doesn’t say this anywhere on the page."}
+				</p>
+			))}
+			{open && !fix && (
 				<p className="text-xl leading-snug font-medium tracking-tight text-pretty">
 					{NEXT[standing]}
 				</p>
 			)}
-			{open && <Choices placed={placed} decide={decide} />}
+			{open && <Choices placed={placed} fix={fix} decide={decide} />}
 			{standing === "reworded" && (
 				<Button
 					className="self-start"
@@ -260,17 +315,44 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 				</Button>
 			)}
 			{standing === "kept" && (
-				<Button
-					className="self-start"
-					onClick={() => decide.keep(placed, false)}
-				>
-					Look at it again
-				</Button>
+				<>
+					<p className="text-kumo-subtle">
+						You stand behind this line yourself, so it goes out without a
+						source.
+					</p>
+					<Button
+						className="self-start"
+						onClick={() => decide.keep(placed, false)}
+					>
+						Look at it again
+					</Button>
+				</>
 			)}
-			<p className="text-pretty">{claim.reason}</p>
+			{claim.reason && <p className="text-pretty">{claim.reason}</p>}
+			{claim.links
+				.filter(({ says }) => says === "unread")
+				.map(({ url }) => (
+					<Unread key={url} url={url}>
+						We couldn’t open your link to {host(url)}, so we don’t know what it
+						says.
+					</Unread>
+				))}
+			{claim.unopened?.map((url) => (
+				<Unread key={url} url={url}>
+					We couldn’t open the page you added on {host(url)}, so it wasn’t
+					compared.
+				</Unread>
+			))}
+			{claim.links
+				.filter(({ says }) => says === "unsure")
+				.map(({ url }) => (
+					<p key={url} className="text-kumo-subtle">
+						We couldn’t tell whether your link to {host(url)} says this.
+					</p>
+				))}
 			{open && standing === "no_source" && (
 				<a
-					href={`https://www.google.com/search?q=${encodeURIComponent(claim.text)}`}
+					href={`https://www.google.com/search?q=${encodeURIComponent(claim.plain ?? claim.text)}`}
 					target="_blank"
 					rel="noreferrer"
 					className="flex items-center gap-1 self-start text-kumo-link hover:underline"
@@ -278,14 +360,53 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 					Search Google for this line <ArrowSquareOutIcon />
 				</a>
 			)}
-			<Evidence claim={claim} />
+			<Evidence placed={placed} />
 		</>
 	);
 }
 
+const host = (url: string) =>
+	url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/s, "");
+const bare = (url: string) =>
+	url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#]*$/, "");
+
+/** A page we couldn't open says nothing, for or against. */
+function Unread({ url, children }: { url: string; children: ReactNode }) {
+	const save = useMutation(api.sources.save);
+	const navigate = useNavigate();
+	const blocked = useBlocked();
+	const [busy, setBusy] = useState(false);
+	return (
+		<p className="text-kumo-subtle">
+			{children}{" "}
+			<button
+				type="button"
+				className="underline disabled:no-underline"
+				disabled={blocked !== null || busy}
+				title={blocked ?? undefined}
+				onClick={async () => {
+					setBusy(true);
+					const saved = await attempt("The page wasn’t saved", save({ url }));
+					setBusy(false);
+					if (!saved) return;
+					await navigate({
+						to: "/sources/$sourceId",
+						params: { sourceId: saved.sourceId },
+					});
+				}}
+			>
+				Paste its text
+			</button>
+		</p>
+	);
+}
+
 /** The line as it is above the line as it could be, with the changes marked. */
-function Rewrite({ from, to }: { from: string; to: string }) {
+function Rewrite({ from: was, to: will }: { from: string; to: string }) {
+	const [from, to] = [plainText(was), plainText(will)];
 	const marks = useMemo(() => compare(from, to), [from, to]);
+	// Only a link changed.
+	if (from === to) return <p>{to}</p>;
 	return (
 		<div className="flex flex-col gap-2">
 			<p className="text-kumo-subtle">
@@ -327,35 +448,135 @@ function Marked({
 	});
 }
 
-function Choices({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
-	const { claim } = placed;
-	const [editing, setEditing] = useState(false);
-	if (editing) {
+const PRESS: Record<Fix["kind"], string> = {
+	words: "Use the exact words",
+	link: "Link to a page that says it",
+	wording: "Use this wording",
+};
+
+function Choices({
+	placed,
+	fix,
+	decide,
+}: {
+	placed: PlacedClaim;
+	fix: Fix | undefined;
+	decide: Decide;
+}) {
+	const { claim, facts, line, standing } = placed;
+	const [doing, setDoing] = useState<"editing" | "adding" | null>(null);
+	if (doing === "editing") {
 		return (
 			<LineEditor
-				line={claim.text}
+				line={line}
 				save={(words) => decide.reword(placed, words)}
-				close={() => setEditing(false)}
+				close={() => setDoing(null)}
 			/>
 		);
 	}
-	const { suggestion } = claim;
+	if (doing === "adding") {
+		return <AddSource claim={claim} line={line} close={() => setDoing(null)} />;
+	}
+	const better = facts.evidence.find((e) => e.role === "supports" && e.url);
+	const unsourced = standing === "no_source" || standing === "unquoted";
 	return (
 		<div className="flex flex-wrap gap-2">
-			{suggestion && (
-				<Button
-					variant="primary"
-					onClick={() => decide.reword(placed, suggestion)}
-				>
-					Use this wording
+			{fix && (
+				<Button variant="primary" onClick={() => decide.reword(placed, fix.to)}>
+					{fix.kind === "link" && better?.url
+						? `Link to ${host(better.url)} instead`
+						: PRESS[fix.kind]}
 				</Button>
 			)}
-			<Button onClick={() => setEditing(true)}>Edit the line</Button>
+			{standing !== "misquoted" && (
+				<Button
+					variant={unsourced && !fix ? "primary" : "secondary"}
+					onClick={() => setDoing("adding")}
+				>
+					Add a source
+				</Button>
+			)}
+			<Button onClick={() => setDoing("editing")}>Edit the line</Button>
 			<Button onClick={() => decide.cut(placed)}>Cut it</Button>
 			<Button variant="ghost" onClick={() => decide.keep(placed, true)}>
-				Keep it as is
+				{unsourced ? "It’s our own, keep it" : "Keep it as is"}
 			</Button>
 		</div>
+	);
+}
+
+/** A page or a file that should settle the line. It is judged again with it. */
+function AddSource({
+	claim,
+	line,
+	close,
+}: {
+	claim: Claim;
+	/** As it reads now, which is what gets judged. */
+	line: string;
+	close: () => void;
+}) {
+	const [url, setUrl] = useState("");
+	const [busy, setBusy] = useState(false);
+	const give = useMutation(api.checks.give);
+	const file = useAddFile();
+	const blocked = useBlocked();
+	return (
+		<form
+			className="flex w-full flex-col gap-2"
+			onSubmit={async (event) => {
+				event.preventDefault();
+				if (url.trim() === "" || busy) return;
+				setBusy(true);
+				const done = await attempt(
+					"The source wasn’t added",
+					give({ claimId: claim._id, line, source: { url } }),
+				);
+				setBusy(false);
+				if (done !== undefined) close();
+			}}
+		>
+			<Input
+				autoFocus
+				aria-label="Link to a source"
+				placeholder="Paste a link"
+				className="w-full"
+				value={url}
+				onChange={(event) => setUrl(event.target.value)}
+			/>
+			<div className="flex flex-wrap gap-2">
+				<Button
+					type="submit"
+					variant="primary"
+					loading={busy}
+					disabled={blocked !== null || url.trim() === ""}
+					title={
+						blocked ?? (url.trim() === "" ? "Paste a link first" : undefined)
+					}
+				>
+					Check with this
+				</Button>
+				<FileButton
+					loading={file.reading}
+					blocked={blocked}
+					onFile={async (chosen) => {
+						const sourceId = await file.add(chosen);
+						if (!sourceId) return;
+						const done = await attempt(
+							"The file is in your Library, but the line wasn’t checked",
+							give({ claimId: claim._id, line, source: { sourceId } }),
+						);
+						if (done !== undefined) close();
+					}}
+				>
+					Use a file
+				</FileButton>
+				<Button variant="ghost" onClick={close}>
+					Cancel
+				</Button>
+			</div>
+			{blocked && <p className="text-sm text-kumo-subtle">{blocked}.</p>}
+		</form>
 	);
 }
 
@@ -413,17 +634,30 @@ function LineEditor({
 }
 
 /** The quote that decides it, in full view. The others wait behind a button. */
-function Evidence({ claim }: { claim: Claim }) {
+function Evidence({ placed }: { placed: PlacedClaim }) {
+	const { claim } = placed;
 	const [all, setAll] = useState(false);
 	const [clip, setClip] = useState(false);
-	const [lead, ...rest] = byWeight(claim);
+	const [lead, ...rest] = byWeight(placed);
 	if (!lead) return null;
 	const unsettled = claim.verdict === "no_source";
+	const labelOf = ({ said, role, cite }: Quote) => {
+		if (said !== undefined) return "Where the quote is";
+		if (unsettled) return undefined;
+		const theirs = claim.links.some(
+			({ url }) => cite.url && bare(url) === bare(cite.url),
+		);
+		return theirs ? `${ROLES[role]}, from your link` : ROLES[role];
+	};
 	return (
 		<>
 			<Proof
 				quote={lead}
-				label={unsettled ? "The closest we found" : undefined}
+				label={
+					unsettled && lead.said === undefined
+						? "The closest we found"
+						: labelOf(lead)
+				}
 				lead
 				action={<Keep quote={lead} />}
 			/>
@@ -449,14 +683,14 @@ function Evidence({ claim }: { claim: Claim }) {
 					<Proof
 						key={quote._id}
 						quote={quote}
-						label={unsettled ? undefined : ROLES[quote.role]}
+						label={labelOf(quote)}
 						action={<Keep quote={quote} />}
 					/>
 				))}
 			{clip && (
 				<ClipMaker
-					title={claim.text}
-					quotes={byDate(claim.evidence)}
+					title={claim.plain ?? claim.text}
+					quotes={byDate([lead, ...rest])}
 					close={() => setClip(false)}
 				/>
 			)}
@@ -465,7 +699,7 @@ function Evidence({ claim }: { claim: Claim }) {
 }
 
 /** Oldest first when every quote is dated, so a change reads as a change. */
-function byDate(evidence: Claim["evidence"]) {
+function byDate(evidence: readonly Quote[]) {
 	const cites = evidence.map((quote) => quote.cite);
 	return cites.every((cite) => cite.date)
 		? [...cites].sort((a, b) =>
@@ -474,7 +708,7 @@ function byDate(evidence: Claim["evidence"]) {
 		: cites;
 }
 
-function Keep({ quote }: { quote: Claim["evidence"][number] }) {
+function Keep({ quote }: { quote: Quote }) {
 	const keep = useKeepQuote();
 	const canWork = useCanWork();
 	if (quote.kept) {

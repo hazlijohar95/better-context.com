@@ -1,3 +1,4 @@
+import { api } from "@better-context/backend/api";
 import { type Citable, sourcesFile } from "@better-context/backend/lib/cite";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
@@ -7,6 +8,7 @@ import {
 	PlayIcon,
 	XIcon,
 } from "@phosphor-icons/react";
+import { useMutation } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { draw, HEIGHT, WIDTH } from "../clip/draw";
 import { CannotExport, exportClip } from "../clip/export";
@@ -25,6 +27,7 @@ export function ClipMaker({
 }) {
 	const [left, setLeft] = useState<ReadonlySet<number>>(new Set());
 	const [progress, setProgress] = useState<number | null>(null);
+	const took = useMutation(api.events.took);
 	const abort = useRef<AbortController | null>(null);
 	const chosen = useMemo(
 		() => quotes.filter((_, index) => !left.has(index)),
@@ -42,6 +45,7 @@ export function ClipMaker({
 		try {
 			const clip = await exportClip(scenes, setProgress, controller.signal);
 			download(fileName(title, "mp4"), clip);
+			took({ name: "clip" }).catch(console.error);
 			toasts.add({
 				title: "Clip downloaded",
 				description: "Put its sources in your description.",

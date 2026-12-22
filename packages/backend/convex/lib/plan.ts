@@ -6,3 +6,7 @@ import { formatPrice, PRICE as MONTHLY } from "./commission";
 export const PRICE = `${formatPrice(MONTHLY)} a month`;
 export const CLAIMS = 100;
 export const CLAIM_DAYS = 30;
+/** What the one check before paying covers. No card is asked for. */
+export const FREE_CLAIMS = 15;
+/** New claims one press of the button covers. The rest wait for the next. */
+export const CLAIMS_AT_ONCE = 40;

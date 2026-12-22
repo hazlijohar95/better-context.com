@@ -1,4 +1,4 @@
-// What someone put in the box: a link, a script, or something we can explain.
+// What someone put in the box: a link, a draft, or something we can explain.
 
 export type Input =
 	| { kind: "empty" }
@@ -25,7 +25,7 @@ export function parseInput(raw: string): Input {
 	if (text.length > MAX_SCRIPT) {
 		return {
 			kind: "invalid",
-			reason: `That’s ${text.length.toLocaleString("en")} characters. A script can have up to ${MAX_SCRIPT.toLocaleString("en")}.`,
+			reason: `That’s ${text.length.toLocaleString("en")} characters. A draft can have up to ${MAX_SCRIPT.toLocaleString("en")}.`,
 		};
 	}
 	return { kind: "script", words: text.split(/\s+/).length };

@@ -27,6 +27,10 @@ const app = defineApp({
 		STRIPE_PRICE_ID: v.string(),
 		/** Halves the first month for someone who came through a referral link. */
 		STRIPE_REFERRAL_COUPON_ID: v.string(),
+		/** Without it no email is sent; see lib/email.ts. */
+		RESEND_API_KEY: v.optional(v.string()),
+		/** "Name <address>" on a domain Resend has verified. */
+		EMAIL_FROM: v.optional(v.string()),
 	},
 });
 
@@ -45,5 +49,6 @@ app.use(stripe);
 app.use(rateLimiter);
 /** Reads pages and checks claims; see work.ts. */
 app.use(workpool);
+app.use(workpool, { name: "background" });
 
 export default app;

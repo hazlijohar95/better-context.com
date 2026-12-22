@@ -1,18 +1,18 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
 import {
 	internalAction,
 	internalMutation,
 	internalQuery,
-	type MutationCtx,
 } from "./_generated/server";
 import { accessOf, mine, paidMutation } from "./lib/functions";
+import { shelve } from "./lib/library";
 import { spend } from "./lib/limits";
 import { locator } from "./lib/locate";
 import { readPage } from "./lib/web";
+import { quoteLeft } from "./notices";
 import { vPage } from "./sources";
-import { work } from "./work";
+import { background, work } from "./work";
 
 // Keeping quotes current. The question isn't "did the page change", because most
 // pages always do, but "does it still say the words you quoted".
@@ -37,14 +37,15 @@ export const sweep = internalMutation({
 			});
 			if (source.deletedAt !== undefined) continue;
 			const { state } = await accessOf(ctx, source.userId);
-			if (state === "active") await enqueue(ctx, source._id);
+			if (state === "active") {
+				await background.enqueueAction(ctx, internal.recheck.reread, {
+					sourceId: source._id,
+				});
+			}
 		}
 		return null;
 	},
 });
-
-const enqueue = (ctx: MutationCtx, sourceId: Id<"sources">) =>
-	work.enqueueAction(ctx, internal.recheck.reread, { sourceId });
 
 export const now = paidMutation({
 	args: { sourceId: v.id("sources") },
@@ -52,7 +53,9 @@ export const now = paidMutation({
 		const source = mine(ctx, await ctx.db.get("sources", args.sourceId));
 		if (source.origin !== "web" || source.status !== "ready") return;
 		await spend(ctx, "readPage", ctx.userId, "That’s a lot of pages today.");
-		await enqueue(ctx, source._id);
+		await work.enqueueAction(ctx, internal.recheck.reread, {
+			sourceId: source._id,
+		});
 	},
 });
 
@@ -120,6 +123,8 @@ export const compare = internalMutation({
 			await ctx.db.patch("quotes", quote._id, {
 				goneSince: gone ? page.retrievedAt : undefined,
 			});
+			const kept = quote.savedAt !== undefined && !quote.deletedAt;
+			if (gone && kept) await quoteLeft(ctx, quote);
 		}
 		// Keep the new text only when it matters; quotes stay on the old copy.
 		const snapshotId = changed
@@ -136,6 +141,7 @@ export const compare = internalMutation({
 			unreachable: undefined,
 			...(snapshotId ? { snapshotId } : {}),
 		});
+		if (changed) await shelve(ctx, sourceId, source.snapshotId);
 		return null;
 	},
 });

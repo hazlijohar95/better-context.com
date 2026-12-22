@@ -9,6 +9,18 @@ crons.interval(
 	internal.recheck.sweep,
 	{},
 );
+crons.daily(
+	"tell people about quotes that are gone",
+	{ hourUTC: 9, minuteUTC: 0 },
+	internal.notices.sweep,
+	{},
+);
+crons.interval(
+	"tell the owner what broke",
+	{ hours: 1 },
+	internal.problems.sweep,
+	{},
+);
 crons.interval("empty the trash", { hours: 24 }, internal.trash.empty, {});
 crons.interval(
 	"release held commissions",

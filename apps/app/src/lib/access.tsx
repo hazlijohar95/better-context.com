@@ -1,4 +1,5 @@
 import { api } from "@better-context/backend/api";
+import type { Id } from "@better-context/backend/dataModel";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, useContext, useState } from "react";
@@ -11,15 +12,18 @@ const AccessContext = createContext<Access>({
 	state: "none",
 	paymentFailed: false,
 	endsAt: null,
+	free: null,
 });
 export const AccessProvider = AccessContext.Provider;
+export const useAccess = () => useContext(AccessContext);
 
 /** Whether the user can save and check. The server decides again on every call. */
 export function useCanWork(): boolean {
-	return useContext(AccessContext).state === "active";
+	return useAccess().state === "active";
 }
 
-export const NEEDS_PLAN = "Subscribe again to save and check";
+export const NEEDS_PLAN = "Subscribe to save and check";
+const OFFLINE = "You’re offline. Reading pages and checking need a connection";
 
 /**
  * Why nothing can be read or checked right now, or null when it can. Give it to
@@ -29,9 +33,19 @@ export function useBlocked(): string | null {
 	const canWork = useCanWork();
 	const offline = useOffline();
 	if (!canWork) return NEEDS_PLAN;
-	return offline
-		? "You’re offline. Reading pages and checking need a connection"
-		: null;
+	return offline ? OFFLINE : null;
+}
+
+/** The same for checking a draft, or a new one. The first is free. */
+export function useCheckBlocked(scriptId?: Id<"scripts">): string | null {
+	const { free } = useAccess();
+	const blocked = useBlocked();
+	const offline = useOffline();
+	if (blocked !== NEEDS_PLAN || !free) return blocked;
+	const covered =
+		free.scriptId === null || (free.scriptId === scriptId && free.left > 0);
+	if (!covered) return "Your free check is used. Subscribe to go on";
+	return offline ? OFFLINE : null;
 }
 
 /** Sends the user to a Stripe page. `opening` stays true while the browser leaves. */

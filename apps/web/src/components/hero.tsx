@@ -23,9 +23,9 @@ export function Hero() {
 					style={delay(120)}
 				>
 					<p className="text-intro font-semibold text-balance lg:text-lede">
-						Save what you read, source included.{" "}
+						Check your draft before you post it.{" "}
 						<span className="text-ink-2">
-							For creators who write, post and film.
+							For marketers and founders who write with AI.
 						</span>
 					</p>
 					<ul className="mt-5 space-y-1.5 text-body">
@@ -92,7 +92,7 @@ export function Hero() {
 				</figcaption>
 				<img
 					src="/images/hero-desk.webp"
-					alt="A script page with one line highlighted, its source cards clipped to it, a highlighter and a loupe."
+					alt="A page with one line highlighted, its source cards clipped to it, a highlighter and a loupe."
 					width={1536}
 					height={764}
 					fetchPriority="high"

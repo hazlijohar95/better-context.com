@@ -27,6 +27,18 @@ const numbers = (text: string): string[] =>
 	);
 
 /**
+ * Whether a page has none of the figures a claim gives. Years are on every page
+ * and small numbers are often spelled out, so those don't count.
+ */
+export function lacksFigures(page: string, claim: string): boolean {
+	const figures = numbers(claim).filter(
+		(n) => Number(n) > 12 && !/^(19|20)\d\d$/.test(n),
+	);
+	const there = new Set(numbers(page));
+	return figures.length > 0 && figures.every((n) => !there.has(n));
+}
+
+/**
  * Whether every number in a suggested wording appears in the material it was
  * written from. A suggestion with a number from nowhere is thrown away.
  */

@@ -8,9 +8,9 @@ export const HEIGHT = 1920;
 export const FPS = 30;
 
 const MARGIN = 84;
-const SANS =
+export const SANS =
 	'-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
-const SERIF = 'ui-serif, "New York", Georgia, "Times New Roman", serif';
+export const SERIF = 'ui-serif, "New York", Georgia, "Times New Roman", serif';
 const COLORS = {
 	back: "#111113",
 	grid: "rgba(255,255,255,0.05)",
@@ -20,7 +20,7 @@ const COLORS = {
 	marker: "#cfe4fd",
 };
 
-type Context = CanvasRenderingContext2D;
+export type Context = CanvasRenderingContext2D;
 
 export function draw(ctx: Context, scenes: readonly Scene[], time: number) {
 	ctx.save();
@@ -148,7 +148,7 @@ function highlight(
 /** Text broken into lines at a size that fits. */
 type Set = { lines: string[]; font: string; leading: number; height: number };
 
-function fitText(
+export function fitText(
 	ctx: Context,
 	text: string,
 	font: string,
@@ -194,7 +194,7 @@ function wrap(ctx: Context, text: string, width: number): string[] {
 	return lines;
 }
 
-function write(ctx: Context, set: Set, x: number, y: number) {
+export function write(ctx: Context, set: Set, x: number, y: number) {
 	ctx.font = set.font;
 	ctx.textBaseline = "middle";
 	for (const [index, line] of set.lines.entries()) {

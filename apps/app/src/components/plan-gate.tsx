@@ -3,11 +3,21 @@ import {
 	FIRST_MONTH,
 	formatPrice,
 } from "@better-context/backend/lib/commission";
-import { CLAIM_DAYS, CLAIMS, PRICE } from "@better-context/backend/lib/plan";
+import {
+	CLAIM_DAYS,
+	CLAIMS,
+	FREE_CLAIMS,
+	PRICE,
+} from "@better-context/backend/lib/plan";
 import { Button } from "@cloudflare/kumo/components/button";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { CheckIcon } from "@phosphor-icons/react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import {
+	Link,
+	useLocation,
+	useNavigate,
+	useSearch,
+} from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Waiting } from "../auth-gate";
@@ -16,17 +26,21 @@ import { toasts } from "../lib/act";
 import { forgetInvite, useClaimInvite } from "../lib/invite";
 import { FrontDoor } from "./front-door";
 
-/** Everything is paid. Someone whose plan ended can still read and export. */
+/**
+ * Everything is paid but the first check. Someone new can look around and check
+ * one draft; someone whose plan ended can still read and export.
+ */
 export function PlanGate({ children }: { children: ReactNode }) {
 	const access = useQuery(api.billing.access);
 	const { paid } = useSearch({ strict: false });
+	const { pathname } = useLocation();
 	const navigate = useNavigate();
 	const active = access?.state === "active";
 
 	// Back from Stripe, and the payment has arrived.
 	useEffect(() => {
 		if (!paid || !active) return;
-		toasts.add({ title: "You’re in. Paste a link to start." });
+		toasts.add({ title: "You’re in. Paste a draft to start." });
 		void navigate({ to: "/", replace: true });
 	}, [paid, active, navigate]);
 
@@ -38,7 +52,11 @@ export function PlanGate({ children }: { children: ReactNode }) {
 
 	if (access === undefined) return <Waiting />;
 	if (paid && !active) return <Confirming />;
-	if (access.state === "none") return <Paywall />;
+	// An invite is an offer, so its address opens on the price.
+	const asked = pathname === "/subscribe" || pathname.startsWith("/r/");
+	if (access.state === "none" && asked) {
+		return <Paywall freeLeft={access.free?.scriptId === null} />;
+	}
 	return <AccessProvider value={access}>{children}</AccessProvider>;
 }
 
@@ -64,13 +82,15 @@ function Confirming() {
 }
 
 const INCLUDED = [
-	"Quotes matched to their page, word for word",
-	`Scripts checked line by line, up to ${CLAIMS} claims every ${CLAIM_DAYS} days`,
-	"Citations, source files and 9:16 clips",
+	`Drafts checked line by line, up to ${CLAIMS} claims every ${CLAIM_DAYS} days`,
+	"Your links opened, to see if they say what you wrote",
+	"Quotes compared word for word, and fixed in one press",
+	"Your own pages and PDFs searched first",
+	"Posts and articles with their sources, and source cards",
 	"Your quoted pages re-read every week",
 ];
 
-function Paywall() {
+function Paywall({ freeLeft }: { freeLeft: boolean }) {
 	const { open, opening } = useStripe("checkout");
 	const user = useQuery(api.users.current);
 	const { signOut } = useAuthActions();
@@ -100,6 +120,11 @@ function Paywall() {
 			>
 				{invited ? `Subscribe for ${formatPrice(FIRST_MONTH)}` : "Subscribe"}
 			</Button>
+			{freeLeft && (
+				<Link to="/" className="text-center text-kumo-link underline">
+					Check one draft free first, up to {FREE_CLAIMS} claims
+				</Link>
+			)}
 			<p className="text-sm text-kumo-subtle">
 				{invited
 					? "Your invite is applied. There’s nothing to type in."

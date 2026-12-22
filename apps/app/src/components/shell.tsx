@@ -1,6 +1,6 @@
 import { api } from "@better-context/backend/api";
 import { formatDay } from "@better-context/backend/lib/cite";
-import { PRICE } from "@better-context/backend/lib/plan";
+import { FREE_CLAIMS, PRICE } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
@@ -58,7 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
 	);
 }
 
-/** How many scripts stay one click away. The rest are under Scripts. */
+/** How many drafts stay one click away. The rest are under Drafts. */
 const RECENT = 8;
 
 function Places() {
@@ -79,24 +79,24 @@ function Places() {
 				<Sidebar.Group>
 					<Sidebar.Menu>
 						<Sidebar.MenuButton
+							href="/scripts"
+							icon={FileTextIcon}
+							active={pathname === "/scripts"}
+						>
+							Drafts
+						</Sidebar.MenuButton>
+						<Sidebar.MenuButton
 							href="/"
 							icon={BooksIcon}
 							active={pathname === "/" || pathname.startsWith("/sources/")}
 						>
 							Library
 						</Sidebar.MenuButton>
-						<Sidebar.MenuButton
-							href="/scripts"
-							icon={FileTextIcon}
-							active={pathname === "/scripts"}
-						>
-							Scripts
-						</Sidebar.MenuButton>
 					</Sidebar.Menu>
 				</Sidebar.Group>
 				{scripts && scripts.length > 0 && (
 					<Sidebar.Group>
-						<Sidebar.GroupLabel>Recent scripts</Sidebar.GroupLabel>
+						<Sidebar.GroupLabel>Recent drafts</Sidebar.GroupLabel>
 						<Sidebar.Menu>
 							{scripts.slice(0, RECENT).map(({ _id, title }) => (
 								<Sidebar.MenuButton
@@ -160,7 +160,7 @@ function Account() {
 						icon={HandCoinsIcon}
 						onClick={() => navigate({ to: "/owner" })}
 					>
-						Referral payouts
+						Use, problems and payouts
 					</DropdownMenu.Item>
 				)}
 				<DropdownMenu.Item icon={SignOutIcon} onClick={() => signOut()}>
@@ -198,6 +198,48 @@ function Notice({ children }: { children: ReactNode }) {
 }
 
 function PlanNotice({ access }: { access: Access }) {
+	return access.free ? (
+		<FreeNotice free={access.free} />
+	) : (
+		<SubscriptionNotice access={access} />
+	);
+}
+
+/** What someone new can do before they pay. */
+function FreeNotice({ free }: { free: NonNullable<Access["free"]> }) {
+	const navigate = useNavigate();
+	const { pathname } = useLocation();
+	const here = pathname === `/scripts/${free.scriptId}`;
+	const used = free.scriptId !== null && (free.left === 0 || !here);
+	return (
+		<Notice>
+			<Banner
+				variant="secondary"
+				title={
+					used
+						? "Your free check is used"
+						: here
+							? `${free.left} of ${FREE_CLAIMS} free claims left for this draft`
+							: `Check one draft free, up to ${FREE_CLAIMS} claims`
+				}
+				description={
+					used
+						? "You can still read, copy and finish that draft. Subscribe to check the next one."
+						: here
+							? "Lines you fix here aren’t counted again."
+							: "No card needed."
+				}
+				action={
+					<Button size="sm" onClick={() => navigate({ to: "/subscribe" })}>
+						Subscribe, {PRICE}
+					</Button>
+				}
+			/>
+		</Notice>
+	);
+}
+
+function SubscriptionNotice({ access }: { access: Access }) {
 	const page = access.state === "ended" ? "checkout" : "portal";
 	const { open, opening } = useStripe(page);
 	const action = (label: string) => (

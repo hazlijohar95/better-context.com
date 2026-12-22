@@ -3,7 +3,7 @@ import {
 	FIRST_MONTH,
 	formatPrice,
 } from "@better-context/backend/lib/commission";
-import { PRICE } from "@better-context/backend/lib/plan";
+import { FREE_CLAIMS, PRICE } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Loader } from "@cloudflare/kumo/components/loader";
@@ -86,8 +86,8 @@ function SignIn() {
 		>
 			{invite && (
 				<p>
-					Save what you read with its exact words, its source and its date. Then
-					check your script against it.
+					Check a draft before you post it: its facts, its quotes and whether
+					its links say what you wrote.
 				</p>
 			)}
 			{error && <Banner role="alert" variant="error" description={error} />}
@@ -105,9 +105,8 @@ function SignIn() {
 			</p>
 			<p className="text-sm text-kumo-subtle">
 				{invite
-					? `${formatPrice(FIRST_MONTH)} for the first month if you haven’t subscribed before, then ${PRICE}.`
-					: `${PRICE}.`}{" "}
-				You see the price again before you pay.
+					? `Your first draft is free, up to ${FREE_CLAIMS} claims. After that it’s ${formatPrice(FIRST_MONTH)} for the first month if you haven’t subscribed before, then ${PRICE}.`
+					: `Your first draft is free, up to ${FREE_CLAIMS} claims, with no card. After that it’s ${PRICE}.`}
 			</p>
 			{invite === null && (
 				<p className="text-sm text-kumo-subtle">

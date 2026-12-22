@@ -13,6 +13,7 @@
 		"typecheck": "tsc --noEmit -p convex && tsc --noEmit -p tests && tsc --noEmit -p evals",
 		"test": "vitest run",
 		"eval": "tsx evals/run.ts",
+		"eval:drafts": "tsx evals/drafts.ts",
 		"prove": "dafny verify --unicode-char:false --allow-warnings proofs/locate.dfy && dafny verify --unicode-char:false --allow-warnings proofs/check.dfy"
 	},
 	"dependencies": {

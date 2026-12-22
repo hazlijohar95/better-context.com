@@ -47,6 +47,27 @@ export const vRole = v.union(
 	v.literal("contradicts"),
 );
 
+/** What a page the writer links to does for the line. `silent`: nothing about it. */
+export const vLinkSays = v.union(
+	v.literal("backs"),
+	v.literal("limits"),
+	v.literal("contradicts"),
+	v.literal("silent"),
+	/** We read it, or part of it, and can't tell. */
+	v.literal("unsure"),
+	/** We couldn't open it. */
+	v.literal("unread"),
+);
+
+/** What people do that tells whether the product works for them; see events.ts. */
+export const vEvent = v.union(
+	v.literal("checked"),
+	v.literal("fixed"),
+	v.literal("finished"),
+	v.literal("card"),
+	v.literal("clip"),
+);
+
 export const vFlag = v.union(
 	/** The friend paid with a card the referrer also pays with. */
 	v.literal("own_card"),
@@ -80,7 +101,9 @@ export default defineSchema({
 		picture: v.optional(v.string()),
 		/** Can see and pay every referrer. Set by hand; see `users.setOwner`. */
 		owner: v.optional(v.boolean()),
-	}),
+		/** Doesn't want email about their quotes. */
+		noEmail: v.optional(v.boolean()),
+	}).index("by_owner", ["owner"]),
 	/** People who asked to be told when the product opens. */
 	waitlist: defineTable({
 		/** Trimmed and lowercased, so one person is one row. */
@@ -90,10 +113,13 @@ export default defineSchema({
 	/** A page someone saved, or one a check found. */
 	sources: defineTable({
 		userId: v.id("users"),
-		/** Absent for pasted text without a link. */
+		/** Absent for files and pasted text without a link. */
 		url: v.optional(v.string()),
-		/** `pasted` text came from the user and was never matched to a live page. */
-		origin: v.union(v.literal("web"), v.literal("pasted")),
+		/**
+		 * `pasted` text came from the user and was never matched to a live page.
+		 * `file` is the text of a document they added.
+		 */
+		origin: v.union(v.literal("web"), v.literal("pasted"), v.literal("file")),
 		status: v.union(
 			v.literal("reading"),
 			v.literal("ready"),
@@ -126,9 +152,15 @@ export default defineSchema({
 		text: v.string(),
 		blocks: v.array(vBlock),
 		retrievedAt: v.number(),
+		/** The newest copy of something in the Library, so checks look here first. */
+		library: v.optional(v.literal(true)),
 	})
 		.index("by_source", ["sourceId"])
-		.index("by_user", ["userId"]),
+		.index("by_user", ["userId"])
+		.searchIndex("search_library", {
+			searchField: "text",
+			filterFields: ["userId", "library"],
+		}),
 	/** `text` is always `snapshot.text.slice(start, end)`, cut by the server. */
 	quotes: defineTable({
 		userId: v.id("users"),
@@ -182,10 +214,14 @@ export default defineSchema({
 					v.literal("spotted"),
 					v.literal("failed"),
 				),
-				/** Claims left out because of the monthly allowance. */
+				/** Claims left out because the allowance is used up. */
 				skipped: v.optional(v.number()),
+				/** Claims past what one check covers. Checking again goes on there. */
+				left: v.optional(v.number()),
 			}),
 		),
+		/** When the finished text was last taken out. */
+		finishedAt: v.optional(v.number()),
 		deletedAt: v.optional(v.number()),
 	})
 		.index("by_user", ["userId", "deletedAt", "updatedAt"])
@@ -211,8 +247,22 @@ export default defineSchema({
 		userId: v.id("users"),
 		scriptId: v.id("scripts"),
 		run: v.number(),
+		/** The line as it stands in the script, with its links. */
 		text: v.string(),
+		/** The line without its links, when that is different. */
+		plain: v.optional(v.string()),
 		queries: v.array(v.string()),
+		/** The links behind it, as written, and what each page turned out to say. */
+		links: v.optional(
+			v.array(v.object({ url: v.string(), says: v.optional(vLinkSays) })),
+		),
+		nearby: v.optional(v.array(v.string())),
+		/** What it quotes. `evidence.said` has what the pages say there. */
+		quotations: v.optional(v.array(v.string())),
+		/** Sources the writer gave for this line, after a first answer. */
+		given: v.optional(v.array(v.id("sources"))),
+		/** Those of them that couldn't be opened. */
+		unopened: v.optional(v.array(v.string())),
 		status: v.union(
 			v.literal("waiting"),
 			v.literal("searching"),
@@ -228,7 +278,7 @@ export default defineSchema({
 		verdict: v.optional(vVerdict),
 		reason: v.optional(v.string()),
 		suggestion: v.optional(v.string()),
-		/** The user has seen the verdict and leaves the line as it is. */
+		/** They have seen the verdict and stand behind the line as it is. */
 		kept: v.optional(v.boolean()),
 	})
 		.index("by_script", ["scriptId"])
@@ -238,10 +288,50 @@ export default defineSchema({
 		claimId: v.id("claims"),
 		quoteId: v.id("quotes"),
 		role: vRole,
+		/**
+		 * Set when this is the passage behind a quotation in the line: the words the
+		 * line has, and whether the page has exactly those.
+		 */
+		said: v.optional(v.string()),
+		match: v.optional(v.union(v.literal("exact"), v.literal("differs"))),
 	})
 		.index("by_claim", ["claimId"])
 		.index("by_quote", ["quoteId"])
 		.index("by_user", ["userId"]),
+
+	/**
+	 * The one check someone gets before paying. Kept under a hash of their email
+	 * after they leave, so an account can't be deleted for another.
+	 */
+	freeChecks: defineTable({
+		/** SHA-256 of the email. */
+		emailHash: v.string(),
+		scriptId: v.id("scripts"),
+		/** Claims judged so far. */
+		claims: v.number(),
+	}).index("by_email_hash", ["emailHash"]),
+	/** Quotes that left their page and that their owner hasn't been told about. */
+	notices: defineTable({
+		userId: v.id("users"),
+		quoteId: v.id("quotes"),
+	}).index("by_user", ["userId"]),
+	/** One row per thing done. Never what was written or read. */
+	events: defineTable({
+		userId: v.id("users"),
+		name: vEvent,
+		scriptId: v.optional(v.id("scripts")),
+	}).index("by_user", ["userId"]),
+	/** Things that broke, for whoever runs this. Emptied after 30 days. */
+	problems: defineTable({
+		kind: v.string(),
+		detail: v.string(),
+		count: v.number(),
+		lastAt: v.number(),
+		/** When the owner was last emailed about it. */
+		toldAt: v.optional(v.number()),
+	})
+		.index("by_kind_and_detail", ["kind", "detail"])
+		.index("by_last", ["lastAt"]),
 
 	/** Someone with a referral link. Kept after they leave, so the code stays theirs. */
 	referrers: defineTable({

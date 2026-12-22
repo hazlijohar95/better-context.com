@@ -20,6 +20,8 @@ export type Citable = {
 	retrievedAt: number;
 	/** Text the user pasted, not matched to the live page. */
 	pasted: boolean;
+	/** From a document the user added. */
+	file?: true;
 };
 
 const DAY = new Intl.DateTimeFormat("en-GB", {
@@ -41,7 +43,7 @@ export function formatDate(date: SourceDate): string {
 
 export function when(quote: Citable): string {
 	if (quote.date) return formatDate(quote.date);
-	const how = quote.pasted ? "pasted" : "read";
+	const how = quote.pasted ? "pasted" : quote.file ? "added" : "read";
 	return `No date found, ${how} ${formatDay(quote.retrievedAt)}`;
 }
 
@@ -49,6 +51,7 @@ export function citation(quote: Citable): string {
 	const parts = [`${quote.publisher}. “${quote.text}” ${when(quote)}.`];
 	if (quote.url) parts.push(quote.url);
 	if (quote.pasted) parts.push("(Not matched to the live page.)");
+	if (quote.file) parts.push("(From a file.)");
 	if (quote.caveat) parts.push(`Caveat: ${quote.caveat}`);
 	return parts.join(" ");
 }
@@ -64,9 +67,10 @@ export function sourcesFile(title: string, quotes: readonly Citable[]): string {
 			"",
 			`- Publisher: ${quote.publisher}`,
 			`- Date: ${when(quote)}`,
-			`- ${quote.pasted ? "Pasted" : "Read"}: ${formatDay(quote.retrievedAt)}`,
+			`- ${quote.pasted ? "Pasted" : quote.file ? "Added" : "Read"}: ${formatDay(quote.retrievedAt)}`,
 			...(quote.url ? [`- Link: ${quote.url}`] : []),
 			...(quote.pasted ? ["- Not matched to the live page"] : []),
+			...(quote.file ? ["- From a file"] : []),
 			...(quote.caveat ? [`- Caveat: ${quote.caveat}`] : []),
 			"",
 		].join("\n");

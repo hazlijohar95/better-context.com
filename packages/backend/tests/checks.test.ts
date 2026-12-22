@@ -4,7 +4,8 @@ import { convexTest } from "convex-test";
 import { beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { CLAIMS } from "../convex/lib/plan";
+import { requireCheck } from "../convex/lib/free";
+import { FREE_CLAIMS } from "../convex/lib/plan";
 import schema from "../convex/schema";
 
 const { enqueued } = vi.hoisted(() => ({ enqueued: [] as unknown[] }));
@@ -15,13 +16,14 @@ vi.mock("@convex-dev/auth/server", async (original) => ({
 		auth: { getUserIdentity(): Promise<{ subject: string } | null> };
 	}) => (await ctx.auth.getUserIdentity())?.subject ?? null,
 }));
-vi.mock("../convex/work", () => ({
-	work: {
+vi.mock("../convex/work", () => {
+	const pool = {
 		enqueueAction: async (_ctx: unknown, _action: unknown, args: unknown) => {
 			enqueued.push(args);
 		},
-	},
-}));
+	};
+	return { work: pool, background: pool };
+});
 
 const modules = import.meta.glob([
 	"../convex/**/*.ts",
@@ -47,6 +49,8 @@ async function setup(body = "One is 1. Two is 2.") {
 			updatedAt: 0,
 			check: { run: 1, revision: 0, state: "spotting" },
 		});
+		// Pressing the button does this for someone who never subscribed.
+		await requireCheck(ctx, { _id: scriptId, userId });
 		return { userId, scriptId };
 	});
 	const as = t.withIdentity({ subject: userId });
@@ -57,6 +61,8 @@ async function setup(body = "One is 1. Two is 2.") {
 			verdict: "no_source",
 			reason: "Nothing says this.",
 			findings: [],
+			wordings: [],
+			links: [],
 		});
 	return { t, as, userId, scriptId, claims, judged };
 }
@@ -120,14 +126,14 @@ test("a new check keeps verdicts that still hold and drops the rest", async () =
 });
 
 test("counts what the allowance left out, once", async () => {
-	const texts = Array.from({ length: CLAIMS + 2 }, (_, n) => `Fact ${n}!`);
+	const texts = Array.from({ length: FREE_CLAIMS + 2 }, (_, n) => `Fact ${n}!`);
 	const { t, scriptId } = await setup(texts.join(" "));
 	const all = { scriptId, run: 1, claims: texts.map(claim) };
 	await t.mutation(internal.checks.found, all);
 	await t.mutation(internal.checks.spotted, all);
 	const script = await t.run((ctx) => ctx.db.get("scripts", scriptId));
 	expect(script?.check).toMatchObject({ state: "spotted", skipped: 2 });
-	expect(enqueued).toHaveLength(CLAIMS);
+	expect(enqueued).toHaveLength(FREE_CLAIMS);
 });
 
 test("a line can be kept as it is, by its owner, once it has a verdict", async () => {

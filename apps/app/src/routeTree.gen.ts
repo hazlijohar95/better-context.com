@@ -14,6 +14,7 @@ import { Route as InviteRouteImport } from './routes/invite'
 import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as SaveRouteImport } from './routes/save'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SubscribeRouteImport } from './routes/subscribe'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as ScriptsIndexRouteImport } from './routes/scripts.index'
 import { Route as ScriptsScriptIdRouteImport } from './routes/scripts.$scriptId'
@@ -44,6 +45,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SubscribeRoute = SubscribeRouteImport.update({
+  id: '/subscribe',
+  path: '/subscribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RCodeRoute = RCodeRouteImport.update({
   id: '/r/$code',
   path: '/r/$code',
@@ -71,6 +77,7 @@ export interface FileRoutesByFullPath {
   '/owner': typeof OwnerRoute
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
+  '/subscribe': typeof SubscribeRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
@@ -82,6 +89,7 @@ export interface FileRoutesByTo {
   '/owner': typeof OwnerRoute
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
+  '/subscribe': typeof SubscribeRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   '/owner': typeof OwnerRoute
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
+  '/subscribe': typeof SubscribeRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
@@ -107,6 +116,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/save'
     | '/settings'
+    | '/subscribe'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
@@ -118,6 +128,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/save'
     | '/settings'
+    | '/subscribe'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
@@ -129,6 +140,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/save'
     | '/settings'
+    | '/subscribe'
     | '/r/$code'
     | '/scripts/$scriptId'
     | '/sources/$sourceId'
@@ -141,6 +153,7 @@ export interface RootRouteChildren {
   OwnerRoute: typeof OwnerRoute
   SaveRoute: typeof SaveRoute
   SettingsRoute: typeof SettingsRoute
+  SubscribeRoute: typeof SubscribeRoute
   RCodeRoute: typeof RCodeRoute
   ScriptsScriptIdRoute: typeof ScriptsScriptIdRoute
   SourcesSourceIdRoute: typeof SourcesSourceIdRoute
@@ -184,6 +197,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/subscribe': {
+      id: '/subscribe'
+      path: '/subscribe'
+      fullPath: '/subscribe'
+      preLoaderRoute: typeof SubscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/r/$code': {
       id: '/r/$code'
       path: '/r/$code'
@@ -221,6 +241,7 @@ const rootRouteChildren: RootRouteChildren = {
   OwnerRoute: OwnerRoute,
   SaveRoute: SaveRoute,
   SettingsRoute: SettingsRoute,
+  SubscribeRoute: SubscribeRoute,
   RCodeRoute: RCodeRoute,
   ScriptsScriptIdRoute: ScriptsScriptIdRoute,
   SourcesSourceIdRoute: SourcesSourceIdRoute,

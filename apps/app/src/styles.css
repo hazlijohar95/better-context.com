@@ -52,7 +52,9 @@
 		text-decoration-color: var(--color-kumo-warning);
 		text-decoration-style: wavy;
 	}
-	.claim-contradicted {
+	.claim-contradicted,
+	.claim-misquoted,
+	.claim-link {
 		text-decoration-color: var(--color-kumo-danger);
 		text-decoration-style: wavy;
 	}
@@ -60,6 +62,7 @@
 		text-decoration-color: var(--color-kumo-line);
 	}
 	.claim-no_source,
+	.claim-unquoted,
 	.claim-failed {
 		text-decoration-color: var(--text-color-kumo-subtle);
 		text-decoration-style: dashed;

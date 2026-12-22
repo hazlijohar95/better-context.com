@@ -8,7 +8,7 @@ import {
 import { originalLine, sources, suggestedLine } from "#/content/example";
 
 const STEPS = [
-	{ title: "Paste.", tail: "Any script, any length." },
+	{ title: "Paste.", tail: "A post, an article, a newsletter." },
 	{ title: "Spot.", tail: "Claims, not opinions." },
 	{ title: "Source.", tail: "The original page. The exact words." },
 	{ title: "Flag.", tail: "Two true numbers. One misleading sentence." },
@@ -303,8 +303,7 @@ function DemoWindow({ step }: { step: number }) {
 			</div>
 			<div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] px-4 sm:h-12 sm:px-6">
 				<p className="truncate text-caption font-semibold">
-					Shorts script{" "}
-					<span className="font-normal text-ink-3">· draft 3</span>
+					Shorts post <span className="font-normal text-ink-3">· draft 3</span>
 				</p>
 				<span
 					data-aim="check"
@@ -312,12 +311,12 @@ function DemoWindow({ step }: { step: number }) {
 						checked ? "bg-canvas-2 text-ink-2" : "bg-cta text-white"
 					}`}
 				>
-					{checked ? "✓ Checked" : "Check script"}
+					{checked ? "✓ Checked" : "Check draft"}
 				</span>
 			</div>
 			<div className="grid min-h-0 flex-1 md:grid-cols-[1.1fr_1fr]">
 				<div className={`min-h-0 ${showsEvidence ? "max-md:hidden" : ""}`}>
-					<ScriptPane step={step} />
+					<DraftPane step={step} />
 				</div>
 				<div
 					className={`min-h-0 border-black/[0.06] bg-canvas-2 md:border-l ${
@@ -351,13 +350,13 @@ function Tag({ show, children }: { show: boolean; children: string }) {
 	);
 }
 
-function ScriptPane({ step }: { step: number }) {
+function DraftPane({ step }: { step: number }) {
 	const spotted = step >= 1;
 	const fixed = step === LAST;
 	const aside = `transition-colors duration-500 ${spotted ? "text-ink-3" : "text-ink"}`;
 	return (
 		<div className="flex h-full flex-col p-3 min-[375px]:p-4 sm:p-6 lg:p-9">
-			<Label>Script</Label>
+			<Label>Draft</Label>
 			<div className="mt-3 space-y-2 text-[0.9375rem] leading-[1.4] tracking-[-0.01em] min-[375px]:mt-4 min-[375px]:space-y-3 min-[375px]:text-body lg:space-y-4 lg:text-[1.1875rem]">
 				<p className={aside}>
 					Here’s a stat that sounds unbelievable.
