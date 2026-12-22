@@ -1,65 +1,140 @@
 import { api } from "@better-context/backend/api";
-import { wordDiff } from "@better-context/backend/lib/draft";
-import {
-	emptyLinks,
-	type Problem,
-	relinked,
-	requoted,
-} from "@better-context/backend/lib/fixes";
+import { plainText } from "@better-context/backend/lib/draft";
+import { emptyLinks } from "@better-context/backend/lib/fixes";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Loader } from "@cloudflare/kumo/components/loader";
 import {
 	ArrowSquareOutIcon,
 	CheckCircleIcon,
-	CheckIcon,
+	CircleIcon,
 	FilmStripIcon,
 	LinkBreakIcon,
+	PencilSimpleIcon,
 	PlusIcon,
 	QuestionIcon,
 	QuotesIcon,
-	UserCheckIcon,
 	WarningCircleIcon,
 	XCircleIcon,
 } from "@phosphor-icons/react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { NEEDS_PLAN, useBlocked, useCanWork } from "../lib/access";
 import { attempt } from "../lib/act";
-import { type Claim, isWorking, type PlacedClaim } from "../lib/claims";
+import {
+	byWeight,
+	type Claim,
+	type Fix,
+	fixFor,
+	needsYou,
+	type PlacedClaim,
+	type Standing,
+} from "../lib/claims";
 import { useOffline } from "../lib/connection";
 import { useAddFile } from "../lib/files";
-import { useKeepQuote, useSetOwn } from "../lib/optimistic";
+import { useKeepQuote } from "../lib/optimistic";
+import { compare, type Piece } from "../lib/words";
 import { ClipMaker } from "./clip-maker";
 import { FileButton } from "./file-button";
-import { QuoteItem } from "./quote";
+import { Proof } from "./quote";
 import { glide, ownPane } from "./screen";
 
-const PROBLEMS: Record<Problem, { label: string; icon: ReactNode }> = {
+/** What the user can do with a line. The draft page carries it out. */
+export type Decide = {
+	/** Puts other words in the line's place. */
+	reword: (placed: PlacedClaim, words: string) => void;
+	cut: (placed: PlacedClaim) => void;
+	/** Leaves it as it is, or takes that back. */
+	keep: (placed: PlacedClaim, kept: boolean) => void;
+};
+
+const good = <CheckCircleIcon weight="fill" className="text-kumo-success" />;
+const quiet = <CheckCircleIcon weight="fill" className="text-kumo-subtle" />;
+
+/** How each standing looks and reads. `line` is for the strip of all claims. */
+export const LOOKS: Record<
+	Standing,
+	{ label: string; icon: ReactNode; ink: string; line: string }
+> = {
 	contradicted: {
 		label: "Contradicted",
 		icon: <XCircleIcon weight="fill" className="text-kumo-danger" />,
+		ink: "text-kumo-danger",
+		line: "bg-kumo-danger",
 	},
 	misquoted: {
 		label: "The quote’s words differ",
 		icon: <QuotesIcon weight="fill" className="text-kumo-danger" />,
+		ink: "text-kumo-danger",
+		line: "bg-kumo-danger",
 	},
 	link: {
 		label: "Your link doesn’t say this",
 		icon: <LinkBreakIcon weight="bold" className="text-kumo-danger" />,
+		ink: "text-kumo-danger",
+		line: "bg-kumo-danger",
 	},
 	unquoted: {
 		label: "Quote not found",
 		icon: <QuotesIcon weight="fill" className="text-kumo-subtle" />,
+		ink: "text-kumo-subtle",
+		line: "bg-(--text-color-kumo-subtle)",
 	},
 	needs_context: {
 		label: "Needs context",
 		icon: <WarningCircleIcon weight="fill" className="text-kumo-warning" />,
+		ink: "text-kumo-warning",
+		line: "bg-kumo-warning",
 	},
 	no_source: {
 		label: "No source found",
 		icon: <QuestionIcon weight="fill" className="text-kumo-subtle" />,
+		ink: "text-kumo-subtle",
+		line: "bg-(--text-color-kumo-subtle)",
+	},
+	failed: {
+		label: "Couldn’t check this one",
+		icon: <XCircleIcon className="text-kumo-danger" />,
+		ink: "",
+		line: "bg-kumo-line",
+	},
+	working: {
+		label: "",
+		icon: <Loader size={20} />,
+		ink: "",
+		line: "bg-kumo-line",
+	},
+	supported: {
+		label: "Holds up",
+		icon: good,
+		ink: "",
+		line: "bg-kumo-success",
+	},
+	reworded: {
+		label: "Fixed",
+		icon: good,
+		ink: "",
+		line: "bg-kumo-success",
+	},
+	kept: {
+		label: "Kept as it is",
+		icon: quiet,
+		ink: "",
+		line: "bg-(--text-color-kumo-subtle)",
+	},
+	changed: {
+		label: "Changed or cut since the check",
+		icon: <PencilSimpleIcon className="text-kumo-subtle" />,
+		ink: "",
+		line: "bg-kumo-line",
 	},
 };
 
@@ -69,52 +144,67 @@ const ROLES = {
 	contradicts: "Goes against it",
 } as const;
 
-type Replace = (from: string, to: string) => void;
+type Quote = Claim["evidence"][number];
+
+export const claimButton = (claimId: string) => `claim-${claimId}`;
 
 export function ClaimRow({
 	placed,
 	open,
 	onOpen,
-	replace,
+	decide,
 }: {
 	placed: PlacedClaim;
 	open: boolean;
 	onOpen: () => void;
-	/** Swaps one wording for another in the draft. */
-	replace: Replace;
+	decide: Decide;
 }) {
-	const { claim } = placed;
+	const { claim, line, standing } = placed;
 	const row = useRef<HTMLLIElement>(null);
 	useEffect(() => {
 		// Only the panel moves. Scrolling anything else would take the draft away.
 		if (!open || !row.current) return;
 		ownPane(row.current)?.scrollTo({
-			top: row.current.offsetTop,
+			top: row.current.offsetTop - 12,
 			behavior: glide(),
 		});
 	}, [open]);
 
+	const { label, icon, ink } = LOOKS[standing];
+	const waiting = standing === "working" && claim.status === "waiting";
+	const shown = open && standing !== "working";
 	return (
-		<li ref={row} className="border-b border-kumo-hairline">
+		<li ref={row} className="claim-arrives">
 			<button
 				type="button"
-				className={`flex w-full flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-kumo-tint ${open ? "bg-kumo-tint" : ""}`}
-				aria-expanded={open}
+				id={claimButton(claim._id)}
+				className="flex min-h-11 w-full items-start gap-3 rounded-md py-2.5 text-left"
+				aria-expanded={shown}
 				onClick={onOpen}
 			>
-				<Heading placed={placed} />
+				<span className="mt-0.5 shrink-0 text-xl leading-none">
+					{waiting ? <CircleIcon className="text-kumo-subtle" /> : icon}
+				</span>
 				<span
-					className={`text-sm text-kumo-subtle ${open ? "" : "line-clamp-2"}`}
+					className="flex min-w-0 flex-col"
+					role={standing === "working" ? "status" : undefined}
 				>
-					{claim.plain ?? claim.text}
+					<span className={`font-semibold ${ink}`}>
+						{standing === "working" ? step(claim) : label}
+					</span>
+					{!shown && (
+						<span className="text-sm text-pretty text-kumo-subtle">
+							{plainText(line)}
+						</span>
+					)}
 				</span>
 			</button>
-			{open && !isWorking(claim) && (
-				<div className="flex flex-col gap-4 px-4 pt-3 pb-5">
-					{claim.status === "failed" ? (
+			{shown && (
+				<div className="flex flex-col gap-5 pt-1 pb-7">
+					{standing === "failed" ? (
 						<Retry claim={claim} />
 					) : (
-						<Finding placed={placed} replace={replace} />
+						<Finding placed={placed} decide={decide} />
 					)}
 				</div>
 			)}
@@ -122,88 +212,35 @@ export function ClaimRow({
 	);
 }
 
-function Heading({
-	placed: { claim, span, fixed, problem },
-}: {
-	placed: PlacedClaim;
-}) {
-	const row = "flex items-center gap-2 font-medium";
-	if (isWorking(claim)) {
-		return (
-			<span className={`${row} text-kumo-subtle`} role="status">
-				<Loader size={16} /> {STEPS[claim.status](claim.pages)}
-			</span>
-		);
-	}
-	if (claim.status === "failed") {
-		return (
-			<span className={row}>
-				<XCircleIcon className="text-kumo-danger" /> Couldn’t check this one
-			</span>
-		);
-	}
-	if (span === null) {
-		return (
-			<span className={`${row} text-kumo-subtle`}>
-				You changed this line since the check
-			</span>
-		);
-	}
-	if (claim.own) {
-		return (
-			<span className={row}>
-				<UserCheckIcon weight="fill" className="text-kumo-subtle" /> Yours, not
-				sourced
-			</span>
-		);
-	}
-	if (problem) {
-		return (
-			<span className={row}>
-				{PROBLEMS[problem].icon} {PROBLEMS[problem].label}
-			</span>
-		);
-	}
-	return (
-		<span className={row}>
-			{fixed ? (
-				<>
-					<CheckIcon weight="bold" className="text-kumo-success" /> Fixed
-				</>
-			) : (
-				<>
-					<CheckCircleIcon weight="fill" className="text-kumo-success" />{" "}
-					Supported
-				</>
-			)}
-		</span>
-	);
+/** What is happening to a claim right now. */
+function step({ status, sites = [], pages = 0 }: Claim): string {
+	if (status === "waiting") return "Waiting its turn";
+	if (status === "searching") return "Looking in your sources and searching";
+	const named = sites.slice(0, 2);
+	const more = sites.length - named.length;
+	const whose =
+		named.length === 0
+			? `${pages} ${pages === 1 ? "page" : "pages"}`
+			: more > 0
+				? `${named.join(", ")} and ${more} more`
+				: named.join(" and ");
+	return status === "reading" ? `Reading ${whose}` : `Comparing with ${whose}`;
 }
-
-const pageCount = (pages = 0) => `${pages} ${pages === 1 ? "page" : "pages"}`;
-
-const STEPS: Record<Claim["status"], (pages?: number) => string> = {
-	waiting: () => "Waiting its turn",
-	searching: () => "Reading your sources and searching",
-	reading: (pages) => `Reading ${pageCount(pages)}`,
-	comparing: (pages) => `Comparing with ${pageCount(pages)}`,
-	done: () => "",
-	failed: () => "",
-};
 
 function Retry({ claim }: { claim: Claim }) {
 	const [busy, setBusy] = useState(false);
+	// Already counted, so it needs no plan.
 	const offline = useOffline();
 	const retry = useMutation(api.checks.retry);
 	return (
 		<>
-			<p className="text-sm">
+			<p>{claim.plain ?? claim.text}</p>
+			<p className="text-kumo-subtle">
 				The pages or the check didn’t answer. The rest of your draft isn’t
 				affected.
 			</p>
 			<Button
 				className="self-start"
-				size="sm"
 				loading={busy}
 				disabled={offline}
 				title={offline ? "You’re offline" : undefined}
@@ -219,195 +256,41 @@ function Retry({ claim }: { claim: Claim }) {
 	);
 }
 
-function Finding({
-	placed,
-	replace,
-}: {
-	placed: PlacedClaim;
-	replace: Replace;
-}) {
-	const { claim, facts, line, span, fixed, problem } = placed;
-	const [clip, setClip] = useState(false);
-	const { suggestion } = claim;
-	const edited = span === null;
-	const open = !edited && !claim.own;
-	const reworded = fixed && line === suggestion;
-	const unread = claim.links.filter(({ says }) => says === "unread");
-	const sourced = claim.quotations.flatMap(({ found }) => found?.quote ?? []);
+/** What to do about a line when there is no fix the sources would back. */
+const NEXT: Partial<Record<Standing, string>> = {
+	contradicted:
+		"We don’t have a safe rewrite for this one. Correct the line, or cut it.",
+	needs_context:
+		"We don’t have a safe rewrite for this one. Add what’s missing, or cut the line.",
+	misquoted: "Correct the quote, or cut it.",
+	link: "Link to a page that says this, or cut the line.",
+	unquoted:
+		"None of the pages we read has these words. Check the quote, or add where it’s from.",
+	no_source: "Add a source you know, say it as your own view, or cut the line.",
+};
+
+function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
+	const { claim, facts, line, standing } = placed;
+	const open = needsYou(placed);
+	const fix = open ? fixFor(placed) : undefined;
+	// A new link changes nothing a reader sees, so there is nothing to compare.
+	const rewrite = fix && fix.kind !== "link" ? fix.to : undefined;
+	const empty = open
+		? emptyLinks(facts).filter(
+				({ url }) => !facts.text.includes(url) || line.includes(url),
+			)
+		: [];
 	return (
 		<>
-			{claim.quotations.map((quotation) => (
-				<Quotation key={quotation.said} quotation={quotation} />
-			))}
-			{open && !reworded && <Fixes placed={placed} replace={replace} />}
-			{claim.reason && <p>{claim.reason}</p>}
-			{unread.map(({ url }) => (
-				<Unread key={url} url={url} />
-			))}
-			{suggestion && open && (
-				<div className="flex flex-col gap-2 rounded-md p-3 ring ring-kumo-line">
-					<p className="text-sm text-kumo-subtle">
-						{reworded ? "Your draft now says" : "Say it like this"}
-					</p>
-					<p className="[overflow-wrap:anywhere]">{suggestion}</p>
-					{!reworded && (
-						<Button
-							size="sm"
-							variant="primary"
-							className="self-start"
-							onClick={() => replace(line, suggestion)}
-						>
-							Use this wording
-						</Button>
-					)}
-				</div>
-			)}
-			{fixed && open && (
-				<Button
-					size="sm"
-					className="self-start"
-					onClick={() => replace(line, facts.text)}
-				>
-					Put my line back
-				</Button>
-			)}
-			{!edited && ((problem && problem !== "misquoted") || claim.own) && (
-				<Settle claim={claim} problem={problem} />
-			)}
-			{claim.evidence.map((quote) => (
-				<QuoteItem
-					key={quote._id}
-					quote={quote}
-					label={
-						quote.cite.url && isTheirs(claim, quote.cite.url)
-							? `${ROLES[quote.role]}, from your link`
-							: ROLES[quote.role]
-					}
-					showSource
-					action={<Keep quote={quote} />}
-				/>
-			))}
-			{sourced
-				.filter((quote) => claim.evidence.every(({ _id }) => _id !== quote._id))
-				.map((quote) => (
-					<QuoteItem
-						key={quote._id}
-						quote={quote}
-						label="Where the quote is"
-						showSource
-						action={<Keep quote={quote} />}
-					/>
-				))}
-			{claim.evidence.length > 1 && (
-				<Button
-					size="sm"
-					icon={FilmStripIcon}
-					className="self-start"
-					onClick={() => setClip(true)}
-				>
-					Make a clip of all {claim.evidence.length}
-				</Button>
-			)}
-			{clip && (
-				<ClipMaker
-					title={claim.plain ?? claim.text}
-					quotes={byDate(claim.evidence)}
-					close={() => setClip(false)}
-				/>
-			)}
-		</>
-	);
-}
-
-const host = (url: string) =>
-	url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/s, "");
-const bare = (url: string) =>
-	url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#]*$/, "");
-const isTheirs = (claim: Claim, url: string) =>
-	claim.links.some((link) => bare(link.url) === bare(url));
-
-/** The draft's quotation against the page's, word by word. */
-function Quotation({
-	quotation: { said, found },
-}: {
-	quotation: Claim["quotations"][number];
-}) {
-	if (!found) {
-		return (
-			<p className="text-sm">
-				None of the pages we read has these words: “{said}”
-			</p>
-		);
-	}
-	const { publisher, text } = found.quote.cite;
-	if (found.match === "exact") {
-		return (
-			<p className="flex items-start gap-1.5 text-sm">
-				<CheckIcon className="mt-1 shrink-0 text-kumo-success" weight="bold" />
-				The quote is word for word on {publisher}.
-			</p>
-		);
-	}
-	return (
-		<div className="flex flex-col gap-1.5">
-			<p className="text-sm text-kumo-subtle">
-				Your draft, corrected to {publisher}
-			</p>
-			<p>
-				“
-				{wordDiff(said, text).map(({ kind, text }, index) => (
-					// biome-ignore lint/suspicious/noArrayIndexKey: the pieces only change together
-					<span key={index}>
-						{index > 0 && " "}
-						{kind === "said" ? (
-							<del className="text-kumo-danger">
-								<span className="sr-only">You wrote: </span>
-								{text}
-							</del>
-						) : kind === "page" ? (
-							<ins className="marker no-underline">
-								<span className="sr-only">The page says: </span>
-								{text}
-							</ins>
-						) : (
-							text
-						)}
-					</span>
-				))}
-				”
-			</p>
-		</div>
-	);
-}
-
-/** What one press can put right, given how the line reads now. */
-function Fixes({
-	placed: { facts, line },
-	replace,
-}: {
-	placed: PlacedClaim;
-	replace: Replace;
-}) {
-	const words = requoted(facts, line);
-	const link = relinked(facts, line);
-	const empty = emptyLinks(facts).filter(
-		({ url }) => !facts.text.includes(url) || line.includes(url),
-	);
-	const better = facts.evidence.find((e) => e.role === "supports" && e.url);
-	return (
-		<>
-			{words && (
-				<Button
-					size="sm"
-					variant="primary"
-					className="self-start"
-					onClick={() => replace(line, words)}
-				>
-					Use the exact words
-				</Button>
+			{rewrite ? (
+				<Rewrite from={line} to={rewrite} />
+			) : standing === "reworded" ? (
+				<Rewrite from={facts.text} to={line} />
+			) : (
+				<p className={open ? "text-kumo-subtle" : ""}>{plainText(line)}</p>
 			)}
 			{empty.map(({ url, says }) => (
-				<p key={url} className="text-sm">
+				<p key={url}>
 					<a
 						href={url}
 						target="_blank"
@@ -421,19 +304,59 @@ function Fixes({
 						: "doesn’t say this anywhere on the page."}
 				</p>
 			))}
-			{link && better?.url && (
+			{open && !fix && (
+				<p className="text-xl leading-snug font-medium tracking-tight text-pretty">
+					{NEXT[standing]}
+				</p>
+			)}
+			{open && <Choices placed={placed} fix={fix} decide={decide} />}
+			{standing === "reworded" && (
 				<Button
-					size="sm"
-					variant="primary"
 					className="self-start"
-					onClick={() => replace(line, link)}
+					onClick={() => decide.reword(placed, claim.text)}
 				>
-					Link to {host(better.url)} instead
+					Put my line back
 				</Button>
 			)}
+			{standing === "kept" && (
+				<>
+					<p className="text-kumo-subtle">
+						You stand behind this line yourself, so it goes out without a
+						source.
+					</p>
+					<Button
+						className="self-start"
+						onClick={() => decide.keep(placed, false)}
+					>
+						Look at it again
+					</Button>
+				</>
+			)}
+			{claim.reason && <p className="text-pretty">{claim.reason}</p>}
+			{claim.links
+				.filter(({ says }) => says === "unread")
+				.map(({ url }) => (
+					<Unread key={url} url={url} />
+				))}
+			{open && standing === "no_source" && (
+				<a
+					href={`https://www.google.com/search?q=${encodeURIComponent(claim.plain ?? claim.text)}`}
+					target="_blank"
+					rel="noreferrer"
+					className="flex items-center gap-1 self-start text-kumo-link hover:underline"
+				>
+					Search Google for this line <ArrowSquareOutIcon />
+				</a>
+			)}
+			<Evidence placed={placed} />
 		</>
 	);
 }
+
+const host = (url: string) =>
+	url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/s, "");
+const bare = (url: string) =>
+	url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#]*$/, "");
 
 /** A link we couldn't open says nothing, for or against. */
 function Unread({ url }: { url: string }) {
@@ -442,7 +365,7 @@ function Unread({ url }: { url: string }) {
 	const blocked = useBlocked();
 	const [busy, setBusy] = useState(false);
 	return (
-		<p className="text-sm text-kumo-subtle">
+		<p className="text-kumo-subtle">
 			We couldn’t open your link to {host(url)}, so we don’t know what it says.{" "}
 			<button
 				type="button"
@@ -466,53 +389,106 @@ function Unread({ url }: { url: string }) {
 	);
 }
 
-/** The writer's own ways out: a source they know, or their word for it. */
-function Settle({ claim, problem }: { claim: Claim; problem: Problem | null }) {
-	const setOwn = useSetOwn();
-	const [adding, setAdding] = useState(false);
-	const own = (value: boolean) =>
-		attempt("That wasn’t saved", setOwn({ claimId: claim._id, own: value }));
-	if (claim.own) {
+/** The line as it is above the line as it could be, with the changes marked. */
+function Rewrite({ from: was, to: will }: { from: string; to: string }) {
+	const [from, to] = [plainText(was), plainText(will)];
+	const marks = useMemo(() => compare(from, to), [from, to]);
+	// Only a link changed.
+	if (from === to) return <p>{to}</p>;
+	return (
+		<div className="flex flex-col gap-2">
+			<p className="text-kumo-subtle">
+				<span className="sr-only">Your line: </span>
+				{marks ? <Marked pieces={marks.from} as="del" /> : from}
+			</p>
+			<p className="text-xl leading-snug font-medium tracking-tight text-pretty">
+				<span className="sr-only">Rewrite: </span>
+				{marks ? <Marked pieces={marks.to} as="ins" /> : to}
+			</p>
+		</div>
+	);
+}
+
+function Marked({
+	pieces,
+	as: Tag,
+}: {
+	pieces: readonly Piece[];
+	as: "del" | "ins";
+}) {
+	let at = 0;
+	return pieces.map(({ text, changed }) => {
+		const key = at;
+		at += text.length;
+		if (!changed) return <span key={key}>{text}</span>;
 		return (
-			<div className="flex flex-col items-start gap-2 text-sm">
-				<p className="text-kumo-subtle">
-					You stand behind this line yourself, so it goes out without a source.
-				</p>
-				<Button size="sm" onClick={() => own(false)}>
-					Take that back
-				</Button>
-			</div>
+			<Tag
+				key={key}
+				className={
+					Tag === "del"
+						? "decoration-kumo-danger"
+						: "marker rounded-sm no-underline"
+				}
+			>
+				{text}
+			</Tag>
+		);
+	});
+}
+
+const PRESS: Record<Fix["kind"], string> = {
+	words: "Use the exact words",
+	link: "Link to a page that says it",
+	wording: "Use this wording",
+};
+
+function Choices({
+	placed,
+	fix,
+	decide,
+}: {
+	placed: PlacedClaim;
+	fix: Fix | undefined;
+	decide: Decide;
+}) {
+	const { claim, facts, line, standing } = placed;
+	const [doing, setDoing] = useState<"editing" | "adding" | null>(null);
+	if (doing === "editing") {
+		return (
+			<LineEditor
+				line={line}
+				save={(words) => decide.reword(placed, words)}
+				close={() => setDoing(null)}
+			/>
 		);
 	}
+	if (doing === "adding") {
+		return <AddSource claim={claim} close={() => setDoing(null)} />;
+	}
+	const better = facts.evidence.find((e) => e.role === "supports" && e.url);
+	const unsourced = standing === "no_source" || standing === "unquoted";
 	return (
-		<div className="flex flex-col items-start gap-2 text-sm">
-			{adding ? (
-				<AddSource claim={claim} close={() => setAdding(false)} />
-			) : (
-				<div className="flex flex-wrap gap-2">
-					<Button
-						size="sm"
-						icon={PlusIcon}
-						autoFocus={false}
-						onClick={() => setAdding(true)}
-					>
-						Add a source
-					</Button>
-					<Button size="sm" onClick={() => own(true)}>
-						It’s our own data or view
-					</Button>
-				</div>
+		<div className="flex flex-wrap gap-2">
+			{fix && (
+				<Button variant="primary" onClick={() => decide.reword(placed, fix.to)}>
+					{fix.kind === "link" && better?.url
+						? `Link to ${host(better.url)} instead`
+						: PRESS[fix.kind]}
+				</Button>
 			)}
-			{problem === "no_source" && (
-				<a
-					href={`https://www.google.com/search?q=${encodeURIComponent(claim.plain ?? claim.text)}`}
-					target="_blank"
-					rel="noreferrer"
-					className="flex items-center gap-1 text-kumo-link hover:underline"
+			{standing !== "misquoted" && (
+				<Button
+					variant={unsourced && !fix ? "primary" : "secondary"}
+					onClick={() => setDoing("adding")}
 				>
-					Search Google for this line <ArrowSquareOutIcon />
-				</a>
+					Add a source
+				</Button>
 			)}
+			<Button onClick={() => setDoing("editing")}>Edit the line</Button>
+			<Button onClick={() => decide.cut(placed)}>Cut it</Button>
+			<Button variant="ghost" onClick={() => decide.keep(placed, true)}>
+				{unsourced ? "It’s our own, keep it" : "Keep it as is"}
+			</Button>
 		</div>
 	);
 }
@@ -541,7 +517,6 @@ function AddSource({ claim, close }: { claim: Claim; close: () => void }) {
 		>
 			<Input
 				autoFocus
-				size="sm"
 				aria-label="Link to a source"
 				placeholder="Paste a link"
 				className="w-full"
@@ -551,7 +526,6 @@ function AddSource({ claim, close }: { claim: Claim; close: () => void }) {
 			<div className="flex flex-wrap gap-2">
 				<Button
 					type="submit"
-					size="sm"
 					variant="primary"
 					loading={busy}
 					disabled={blocked !== null || url.trim() === ""}
@@ -562,7 +536,6 @@ function AddSource({ claim, close }: { claim: Claim; close: () => void }) {
 					Check with this
 				</Button>
 				<FileButton
-					size="sm"
 					loading={file.reading}
 					blocked={blocked}
 					onFile={async (chosen) => {
@@ -577,17 +550,135 @@ function AddSource({ claim, close }: { claim: Claim; close: () => void }) {
 				>
 					Use a file
 				</FileButton>
-				<Button size="sm" variant="ghost" onClick={close}>
+				<Button variant="ghost" onClick={close}>
 					Cancel
 				</Button>
 			</div>
-			{blocked && <p className="text-kumo-subtle">{blocked}.</p>}
+			{blocked && <p className="text-sm text-kumo-subtle">{blocked}.</p>}
 		</form>
 	);
 }
 
+function LineEditor({
+	line,
+	save,
+	close,
+}: {
+	line: string;
+	save: (words: string) => void;
+	close: () => void;
+}) {
+	const [words, setWords] = useState(line);
+	const id = useId();
+	const ready = words.trim() !== "" && words.trim() !== line;
+	return (
+		<form
+			className="flex flex-col gap-2"
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (ready) save(words.trim());
+			}}
+		>
+			<label htmlFor={id} className="text-sm text-kumo-subtle">
+				Your new line
+			</label>
+			<textarea
+				id={id}
+				// biome-ignore lint/a11y/noAutofocus: they just asked to type here
+				autoFocus
+				className="field-sizing-content min-h-20 w-full resize-none rounded-lg bg-kumo-base px-3 py-2 text-base ring ring-kumo-line outline-none focus:ring-2 focus:ring-kumo-brand"
+				value={words}
+				onChange={(event) => setWords(event.target.value)}
+				onFocus={(event) => {
+					const { length } = event.currentTarget.value;
+					event.currentTarget.setSelectionRange(length, length);
+				}}
+				onKeyDown={(event) => {
+					if (event.key === "Escape") close();
+					if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+						event.currentTarget.form?.requestSubmit();
+					}
+				}}
+			/>
+			<div className="flex gap-2">
+				<Button type="submit" variant="primary" disabled={!ready}>
+					Save the line
+				</Button>
+				<Button variant="ghost" onClick={close}>
+					Cancel
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+/** The quote that decides it, in full view. The others wait behind a button. */
+function Evidence({ placed }: { placed: PlacedClaim }) {
+	const { claim } = placed;
+	const [all, setAll] = useState(false);
+	const [clip, setClip] = useState(false);
+	const [lead, ...rest] = byWeight(placed);
+	if (!lead) return null;
+	const unsettled = claim.verdict === "no_source";
+	const labelOf = ({ said, role, cite }: Quote) => {
+		if (said !== undefined) return "Where the quote is";
+		if (unsettled) return undefined;
+		const theirs = claim.links.some(
+			({ url }) => cite.url && bare(url) === bare(cite.url),
+		);
+		return theirs ? `${ROLES[role]}, from your link` : ROLES[role];
+	};
+	return (
+		<>
+			<Proof
+				quote={lead}
+				label={
+					unsettled && lead.said === undefined
+						? "The closest we found"
+						: labelOf(lead)
+				}
+				lead
+				action={<Keep quote={lead} />}
+			/>
+			{rest.length > 0 && (
+				<div className="flex flex-wrap items-center gap-2">
+					<Button size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
+						{all
+							? "Hide the others"
+							: `${rest.length} more ${rest.length === 1 ? "quote" : "quotes"}`}
+					</Button>
+					<Button
+						size="sm"
+						variant="ghost"
+						icon={FilmStripIcon}
+						onClick={() => setClip(true)}
+					>
+						Make a clip of all {rest.length + 1}
+					</Button>
+				</div>
+			)}
+			{all &&
+				rest.map((quote) => (
+					<Proof
+						key={quote._id}
+						quote={quote}
+						label={labelOf(quote)}
+						action={<Keep quote={quote} />}
+					/>
+				))}
+			{clip && (
+				<ClipMaker
+					title={claim.plain ?? claim.text}
+					quotes={byDate([lead, ...rest])}
+					close={() => setClip(false)}
+				/>
+			)}
+		</>
+	);
+}
+
 /** Oldest first when every quote is dated, so a change reads as a change. */
-function byDate(evidence: Claim["evidence"]) {
+function byDate(evidence: readonly Quote[]) {
 	const cites = evidence.map((quote) => quote.cite);
 	return cites.every((cite) => cite.date)
 		? [...cites].sort((a, b) =>
@@ -596,12 +687,12 @@ function byDate(evidence: Claim["evidence"]) {
 		: cites;
 }
 
-function Keep({ quote }: { quote: Claim["evidence"][number] }) {
+function Keep({ quote }: { quote: Quote }) {
 	const keep = useKeepQuote();
 	const canWork = useCanWork();
 	if (quote.kept) {
 		return (
-			<span className="text-sm text-kumo-subtle" role="status">
+			<span className="px-2 text-sm text-kumo-subtle" role="status">
 				Saved
 			</span>
 		);

@@ -12,7 +12,6 @@ import {
 	sentenceFinder,
 	sentencesAround,
 	swap,
-	wordDiff,
 } from "../convex/lib/draft";
 
 /** The draft's own text for a sentence, and the links it rests on. */
@@ -131,21 +130,6 @@ test("a quotation is exact, different or not there", () => {
 	expect(on("the best period for everyone in the industry")).toBeNull();
 	// The parts are there, in the wrong order.
 	expect(on("the CFO said … revenue grew")?.[0]).not.toBe("exact");
-});
-
-test("shows which words differ, commas included", () => {
-	expect(
-		wordDiff("grew by forty percent", "grew by nearly forty percent"),
-	).toEqual([
-		{ kind: "same", text: "grew by" },
-		{ kind: "page", text: "nearly" },
-		{ kind: "same", text: "forty percent" },
-	]);
-	expect(wordDiff("fast cheap and good", "fast, cheap and good")).toEqual([
-		{ kind: "said", text: "fast" },
-		{ kind: "page", text: "fast," },
-		{ kind: "same", text: "cheap and good" },
-	]);
 });
 
 test("a rewrite can't bring its own quotation", () => {

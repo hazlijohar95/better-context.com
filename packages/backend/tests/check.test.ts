@@ -1,5 +1,10 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { findClaims, findPages, judgeClaim } from "../convex/lib/check";
+import {
+	findClaims,
+	findPages,
+	finished,
+	judgeClaim,
+} from "../convex/lib/check";
 import type { Found, Page } from "../convex/lib/web";
 import { cases } from "../evals/claims";
 import { dollars, proofsFound, proofsQuoted } from "../evals/score";
@@ -10,9 +15,14 @@ const { answers, results } = vi.hoisted(() => ({
 }));
 const usage = { model: "claude-sonnet-5-5", input: 1_000_000, output: 100_000 };
 vi.mock("../convex/lib/ai", () => ({
-	ask: async () => {
+	ask: async ({ onText }: { onText?: (soFar: string) => Promise<void> }) => {
 		const answer = answers.shift();
 		if (answer instanceof Error) throw answer;
+		// A few characters at a time, as a model would.
+		const text = JSON.stringify(answer);
+		for (let at = 7; onText && at < text.length + 7; at += 7) {
+			await onText(text.slice(0, at));
+		}
 		return { answer, usage };
 	},
 }));
@@ -59,6 +69,41 @@ test("keeps only claims that are in the script", async () => {
 	expect(claims).toEqual([
 		{ text: "It grew to 5 million.", queries: ["site:a.com b", "b", "c"] },
 	]);
+});
+
+test("hands over each claim as soon as it is complete", async () => {
+	const spotted = (text: string) => ({
+		text,
+		publisher: null,
+		fact: "a {b} c",
+		catch: "}",
+	});
+	answers.push({
+		claims: [
+			spotted("One is 1."),
+			spotted("Not here."),
+			spotted("Two is 2."),
+			spotted("End."),
+		],
+	});
+	const found: string[][] = [];
+	const { claims } = await findClaims("One is 1. Two is 2. End.", {
+		onFound: async (claims) => {
+			found.push(claims.map((one) => one.text));
+		},
+	});
+	expect(found.slice(0, 2)).toEqual([
+		["One is 1."],
+		["One is 1.", "Two is 2."],
+	]);
+	// The last can come with the end of the answer, so the result has them all.
+	expect(claims.map((one) => one.text)).toEqual([...(found[1] ?? []), "End."]);
+});
+
+test("an unfinished answer gives only whole claims", () => {
+	expect(finished("")).toEqual([]);
+	expect(finished('{"claims":[{"text":"It is }')).toEqual([]);
+	expect(finished('{"claims":[]}')).toEqual([]);
 });
 
 const result = (url: string): Found => ({ url, title: "", summary: "" });
@@ -179,4 +224,27 @@ test("every claim has its own id, and proof unless nothing settles it", () => {
 	for (const one of cases) {
 		expect(one.proof.length > 0).toBe(one.verdict !== "no_source");
 	}
+});
+
+test("a quotation the model left out joins only at the end, once", async () => {
+	const said = "“We were wrong about almost everything,” said Ann Lee.";
+	const spotted = (text: string) => ({
+		text,
+		publisher: null,
+		fact: "f",
+		catch: "",
+	});
+	answers.push({ claims: [spotted("One is 1."), spotted("Two is 2.")] });
+	const found: string[][] = [];
+	const { claims } = await findClaims(`One is 1. ${said} Two is 2.`, {
+		onFound: async (some) => {
+			found.push(some.map((one) => one.text));
+		},
+	});
+	expect(found.flat()).not.toContain(said);
+	expect(claims.map((one) => one.text)).toEqual([
+		"One is 1.",
+		said,
+		"Two is 2.",
+	]);
 });

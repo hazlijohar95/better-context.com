@@ -6,6 +6,8 @@ import {
 	fixesOf,
 	type Problem,
 	problemIn,
+	relinked,
+	requoted,
 } from "@better-context/backend/lib/fixes";
 import { locator, type Span } from "@better-context/backend/lib/locate";
 import { checked } from "@better-context/backend/lib/views";
@@ -21,10 +23,22 @@ export type PlacedClaim = {
 	line: string;
 	/** Where that is. Null if the line was edited away. */
 	span: Span | null;
-	fixed: boolean;
-	/** What is still wrong with it as it stands. */
-	problem: Problem | null;
+	standing: Standing;
 };
+
+export type Standing =
+	/** What is still wrong with the line as it reads now. */
+	| Problem
+	| "supported"
+	| "working"
+	/** The check gave up on it, so nobody has looked at this line yet. */
+	| "failed"
+	/** The draft has one of its fixes now, and nothing is left to put right. */
+	| "reworded"
+	/** They have seen the verdict and stand behind the line as it is. */
+	| "kept"
+	/** The line isn't in the draft any more, as it was checked. */
+	| "changed";
 
 export function placeClaims(
 	text: string,
@@ -34,19 +48,15 @@ export function placeClaims(
 	return claims
 		.map((claim): PlacedClaim => {
 			const facts = checked(claim);
-			for (const line of fixesOf(facts)) {
-				const span = find(line);
-				if (!span) continue;
-				const problem = problemIn(facts, line);
-				return { claim, facts, line, span, fixed: true, problem };
-			}
+			const fix = fixesOf(facts).find((line) => find(line) !== null);
+			const line = fix ?? claim.text;
+			const span = find(line);
 			return {
 				claim,
 				facts,
-				line: claim.text,
-				span: find(claim.text),
-				fixed: false,
-				problem: problemIn(facts, claim.text),
+				line,
+				span,
+				standing: span ? standingOf(claim, facts, line) : "changed",
 			};
 		})
 		.sort(
@@ -56,29 +66,98 @@ export function placeClaims(
 		);
 }
 
-export const isWorking = (claim: Claim): boolean =>
-	claim.status !== "done" && claim.status !== "failed";
+function standingOf(claim: Claim, facts: Checked, line: string): Standing {
+	if (claim.status === "failed") return "failed";
+	if (claim.status !== "done") return "working";
+	if (claim.kept) return "kept";
+	return (
+		problemIn(facts, line) ?? (line === claim.text ? "supported" : "reworded")
+	);
+}
 
-/** Its line is still in the draft, and something about it is still wrong. */
-export const needsDecision = ({ claim, span, problem }: PlacedClaim): boolean =>
-	span !== null && claim.status === "done" && !claim.own && problem !== null;
+export type Fix = { kind: "words" | "link" | "wording"; to: string };
 
-/** The check gave up on it, so nobody has looked at this line yet. */
-export const notChecked = ({ claim, span }: PlacedClaim): boolean =>
-	span !== null && claim.status === "failed";
+/** The one press that puts the line right, if there is one the sources back. */
+export function fixFor({
+	facts,
+	line,
+	standing,
+}: PlacedClaim): Fix | undefined {
+	const words = requoted(facts, line);
+	const link = relinked(facts, line);
+	const { suggestion } = facts;
+	if (standing === "misquoted" && words) return { kind: "words", to: words };
+	if (standing === "link" && link) return { kind: "link", to: link };
+	if (suggestion && suggestion !== line) {
+		return { kind: "wording", to: suggestion };
+	}
+	return words ? { kind: "words", to: words } : undefined;
+}
 
-/** Backed as it stands, put right, or something the writer stands behind. */
-export const settled = (placed: PlacedClaim): boolean =>
-	placed.span !== null &&
-	placed.claim.status === "done" &&
-	!needsDecision(placed);
+const SETTLED: ReadonlySet<Standing> = new Set([
+	"supported",
+	"working",
+	"reworded",
+	"kept",
+	"changed",
+]);
+
+/** Waits for the user: something is wrong with the line, or it wasn't checked. */
+export const needsYou = ({ standing }: PlacedClaim): boolean =>
+	!SETTLED.has(standing);
+
+/** The line is in the draft and its sources say what it says. */
+export const isBacked = ({ standing }: PlacedClaim): boolean =>
+	standing === "supported" || standing === "reworded";
+
+/** What a check came to, such as "8 claims: 3 hold up, 5 need a change." */
+export function summary(placed: readonly PlacedClaim[]): string {
+	const count = (...which: Standing[]) =>
+		placed.filter(({ standing }) => which.includes(standing)).length;
+	const parts: [number, string, string][] = [
+		[count("supported"), "holds up", "hold up"],
+		[count("reworded", "kept", "changed"), "settled by you", "settled by you"],
+		[
+			count("contradicted", "needs_context", "misquoted", "link", "unquoted"),
+			"needs a change",
+			"need a change",
+		],
+		[count("no_source"), "has no source", "have no source"],
+		[count("failed"), "wasn’t checked", "weren’t checked"],
+	];
+	const said = parts.flatMap(([n, one, many]) =>
+		n > 0 ? [`${n} ${n === 1 ? one : many}`] : [],
+	);
+	return `${placed.length} ${placed.length === 1 ? "claim" : "claims"}: ${said.join(", ")}.`;
+}
+
+type Evidence = Claim["evidence"][number];
+
+/** Every quote found for the line, the one that decides it first. */
+export function byWeight({ claim, standing }: PlacedClaim): Evidence[] {
+	const deciding = {
+		supported: "supports",
+		needs_context: "limits",
+		contradicted: "contradicts",
+		no_source: null,
+	}[claim.verdict ?? "no_source"];
+	const rank = ({ said, role }: Evidence) => {
+		if (said !== undefined) return standing === "misquoted" ? 0 : 3;
+		return role === deciding ? 1 : 2;
+	};
+	const quoted = claim.quotations.flatMap(({ found }) => found?.quote ?? []);
+	const all = new Map(
+		[...quoted, ...claim.evidence].map((quote) => [quote._id, quote]),
+	);
+	return [...all.values()].sort((a, b) => rank(a) - rank(b));
+}
 
 /** The quotes a line rests on as it reads now, for sources and files. */
-export function citesOf({ claim, fixed }: PlacedClaim): Citable[] {
-	if (claim.status !== "done" || claim.own) return [];
+export function citesOf({ claim, standing }: PlacedClaim): Citable[] {
+	if (claim.status !== "done" || standing === "kept") return [];
 	const quoted = claim.quotations.flatMap(({ found }) => found?.quote ?? []);
 	const backing = claim.evidence.filter(
-		({ role }) => fixed || role !== "contradicts",
+		({ role }) => standing === "reworded" || role !== "contradicts",
 	);
 	const byId = new Map(
 		[...backing, ...quoted].map((quote) => [quote._id, quote.cite]),
@@ -87,7 +166,7 @@ export function citesOf({ claim, fixed }: PlacedClaim): Citable[] {
 }
 
 export const backedLines = (placed: readonly PlacedClaim[]): Backed[] =>
-	placed.flatMap((one) => {
+	placed.filter(isBacked).flatMap((one) => {
 		const cites = citesOf(one);
 		return one.span && cites.length > 0 ? [{ span: one.span, cites }] : [];
 	});

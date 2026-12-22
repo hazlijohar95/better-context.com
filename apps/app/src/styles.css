@@ -3,9 +3,10 @@
 @import "tailwindcss";
 
 @theme {
-	/* Marks words in a text: what was quoted, and the claim being looked at.
-	   Nothing else is yellow, so it always means "these words". */
-	--color-marker: #ffe232;
+	/* Marks words in a text: what was quoted, the claim being looked at, and what
+	   a rewrite changes. A tint of the brand blue that nothing else uses, so it
+	   always means "these words". */
+	--color-marker: #cfe4fd;
 }
 
 @layer base {
@@ -24,12 +25,13 @@
 
 @layer components {
 	.marker {
-		background: color-mix(in srgb, var(--color-marker) 60%, transparent);
+		color: inherit;
+		background: var(--color-marker);
 		box-decoration-break: clone;
 		-webkit-box-decoration-break: clone;
 	}
 	.marker-saving {
-		background: color-mix(in srgb, var(--color-marker) 28%, transparent);
+		background: color-mix(in srgb, var(--color-marker) 45%, transparent);
 	}
 	/* The line under a claim carries its state, with a different stroke for each
 	   so it doesn't depend on colour. The panel spells it out in words. */
@@ -42,18 +44,26 @@
 		box-decoration-break: clone;
 		-webkit-box-decoration-break: clone;
 	}
-	.claim-supported {
+	.claim-supported,
+	.claim-reworded {
 		text-decoration-color: var(--color-kumo-success);
 	}
 	.claim-needs_context {
 		text-decoration-color: var(--color-kumo-warning);
 		text-decoration-style: wavy;
 	}
-	.claim-contradicted {
+	.claim-contradicted,
+	.claim-misquoted,
+	.claim-link {
 		text-decoration-color: var(--color-kumo-danger);
 		text-decoration-style: wavy;
 	}
-	.claim-no_source {
+	.claim-kept {
+		text-decoration-color: var(--color-kumo-line);
+	}
+	.claim-no_source,
+	.claim-unquoted,
+	.claim-failed {
 		text-decoration-color: var(--text-color-kumo-subtle);
 		text-decoration-style: dashed;
 	}
@@ -62,7 +72,22 @@
 		text-decoration-style: dotted;
 	}
 	.claim-current {
-		background: color-mix(in srgb, var(--color-marker) 70%, transparent);
+		background: var(--color-marker);
+	}
+	/* Claims come in one by one while the script is still being read. */
+	.claim-arrives {
+		animation: claim-arrives 0.35s ease-out;
+	}
+	@keyframes claim-arrives {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.claim-arrives {
+			animation: none;
+		}
 	}
 }
 

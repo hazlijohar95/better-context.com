@@ -9,6 +9,7 @@ export type Input =
 export const MAX_SCRIPT = 50_000;
 export const MAX_URL = 2_000;
 export const MAX_QUOTE = 2_000;
+export const MAX_CAPTION = 5_000;
 
 /** Parameters that say where a visitor came from, not which page this is. */
 const TRACKING =

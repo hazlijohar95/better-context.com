@@ -375,38 +375,6 @@ export function compareQuotation(
 	return near && { ...near, match: "differs" };
 }
 
-export type Piece = { kind: "same" | "said" | "page"; text: string };
-
-/** The two wordings as one line: shared words, the draft's own, the page's own. */
-export function wordDiff(said: string, page: string): Piece[] {
-	const split = (text: string) => text.split(/\s+/).filter(Boolean);
-	const [a, b] = [split(said), split(page)];
-	// As strict as the comparison: a comma that isn't there is a difference.
-	const seen = (word: string) =>
-		word.replace(/[‘’‚‛′]/g, "'").replace(/[“”„‟″]/g, '"');
-	const pieces: Piece[] = [];
-	const add = (kind: Piece["kind"], text: string[]) => {
-		if (text.length > 0) pieces.push({ kind, text: text.join(" ") });
-	};
-	let [i, j] = [0, 0];
-	const pairs = align(a.map(seen), b.map(seen));
-	let same: string[] = [];
-	for (const [x, y] of pairs) {
-		if (x > i || y > j) {
-			add("same", same);
-			same = [];
-			add("said", a.slice(i, x));
-			add("page", b.slice(j, y));
-		}
-		same.push(b[y] ?? "");
-		[i, j] = [x + 1, y + 1];
-	}
-	add("same", same);
-	add("said", a.slice(i));
-	add("page", b.slice(j));
-	return pieces;
-}
-
 /** Whether every quotation in a new wording is on one of the pages. */
 export function quotationsComeFrom(
 	wording: string,

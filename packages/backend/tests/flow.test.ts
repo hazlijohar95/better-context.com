@@ -282,8 +282,31 @@ test("a check looks in the writer's own files, and only theirs", async () => {
 	]);
 });
 
-test("giving a source asks again, and vouching survives the next check", async () => {
-	const { t, dan, scriptId, claim, claimId } = await judgedLine();
+test("claims that come in one by one keep to what one press covers", async () => {
+	const { t, person, start } = await setUp();
+	const ann = await person("ann", "active");
+	const claims = lines(CLAIMS_AT_ONCE + 3).map((one) => ({
+		...one,
+		queries: ["q"],
+	}));
+	const scriptId = await start(ann, draftOf(claims));
+	const all = { scriptId, run: 1, claims };
+	await t.mutation(internal.checks.found, {
+		...all,
+		claims: claims.slice(0, 5),
+	});
+	await t.mutation(internal.checks.found, all);
+	await t.mutation(internal.checks.found, all);
+	await t.mutation(internal.checks.spotted, all);
+	expect(await ann.as.query(api.scripts.claims, { scriptId })).toHaveLength(
+		CLAIMS_AT_ONCE,
+	);
+	const script = await ann.as.query(api.scripts.get, { scriptId });
+	expect(script.check).toMatchObject({ state: "spotted", left: 3 });
+});
+
+test("giving a source asks again", async () => {
+	const { t, dan, claim, claimId } = await judgedLine();
 	await dan.as.mutation(api.checks.give, {
 		claimId,
 		source: { url: "https://good.com/other" },
@@ -292,14 +315,9 @@ test("giving a source asks again, and vouching survives the next check", async (
 	const job = await t.query(internal.checks.claimToJudge, { claimId });
 	expect(job?.claim.nearby).toEqual(["https://good.com/other"]);
 
-	const eve = await setUp();
-	const stranger = await eve.person("eve", "active");
-	await expect(
-		stranger.as.mutation(api.checks.setOwn, { claimId, own: true }),
-	).rejects.toThrow();
-	await dan.as.mutation(api.checks.setOwn, { claimId, own: true });
-	expect((await claim()).own).toBe(true);
-	expect(scriptId).toBeTruthy();
+	// Not something to stand behind until there is a verdict.
+	await dan.as.mutation(api.checks.keep, { claimId, kept: true });
+	expect((await claim()).kept).toBeUndefined();
 });
 
 test("tells someone once when a quote in a draft leaves its page", async () => {

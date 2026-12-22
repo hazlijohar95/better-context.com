@@ -3,7 +3,7 @@ import {
 	formatDay,
 	when,
 } from "@better-context/backend/lib/cite";
-import { type Context, fit, SANS, SERIF, write } from "../clip/draw";
+import { type Context, fitText, SANS, SERIF, write } from "../clip/draw";
 
 // A still picture of a source: the words, who published them and when. It is
 // our own plain layout, not a copy of the page, and it never cuts a quote.
@@ -17,12 +17,12 @@ export type Shape = keyof typeof SHAPES;
 const MARGIN = 72;
 const PADDING = 64;
 const COLORS = {
-	back: "#ece8dc",
+	back: "#e8edf4",
 	card: "#ffffff",
 	ink: "#111113",
 	muted: "#5f5f66",
-	line: "#dedbd2",
-	marker: "rgba(255,226,50,0.75)",
+	line: "#d9dee6",
+	marker: "#cfe4fd",
 };
 
 /** Draws the card. False when the words don't fit at a size people can read. */
@@ -31,7 +31,7 @@ export function drawCard(ctx: Context, cite: Citable, shape: Shape): boolean {
 	const inner = width - (MARGIN + PADDING) * 2;
 	const x = MARGIN + PADDING;
 
-	const publisher = fit(
+	const publisher = fitText(
 		ctx,
 		cite.publisher,
 		`700 {}px ${SANS}`,
@@ -41,17 +41,33 @@ export function drawCard(ctx: Context, cite: Citable, shape: Shape): boolean {
 		24,
 	);
 	const title = cite.title
-		? fit(ctx, cite.title, `500 {}px ${SANS}`, inner, 110, 32, 22)
+		? fitText(ctx, cite.title, `500 {}px ${SANS}`, inner, 110, 32, 22)
 		: null;
 	const caveat = cite.caveat
-		? fit(ctx, `Note: ${cite.caveat}`, `500 {}px ${SANS}`, inner, 150, 30, 20)
+		? fitText(
+				ctx,
+				`Note: ${cite.caveat}`,
+				`500 {}px ${SANS}`,
+				inner,
+				150,
+				30,
+				20,
+			)
 		: null;
-	const foot = fit(ctx, footOf(cite), `500 {}px ${SANS}`, inner, 80, 30, 20);
+	const foot = fitText(
+		ctx,
+		footOf(cite),
+		`500 {}px ${SANS}`,
+		inner,
+		80,
+		30,
+		20,
+	);
 
 	const head = publisher.height + (title ? title.height + 12 : 0) + 40;
 	const tail = foot.height + 40 + (caveat ? caveat.height + 32 : 0);
 	const room = height - (MARGIN + PADDING) * 2 - head - tail;
-	const words = fit(
+	const words = fitText(
 		ctx,
 		`“${cite.text}”`,
 		`400 {}px ${SERIF}`,

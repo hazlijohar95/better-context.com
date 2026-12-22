@@ -4,6 +4,7 @@ import {
 	asArticle,
 	asPost,
 	privateSources,
+	publicSources,
 } from "@better-context/backend/lib/finish";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
@@ -21,30 +22,33 @@ import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { useMemo, useRef, useState } from "react";
 import { useCanWork } from "../lib/access";
 import { copy, download, fileName, toasts } from "../lib/act";
-import {
-	backedLines,
-	isWorking,
-	needsDecision,
-	notChecked,
-	type PlacedClaim,
-} from "../lib/claims";
+import { backedLines, needsYou, type PlacedClaim } from "../lib/claims";
 import { CardMaker } from "./card-maker";
+import { VideoCaption } from "./video-caption";
 
+const HINTS: Record<string, string> = {
+	post: "Plain text, for LinkedIn, X or an email.",
+	article: "Numbered links and a source list, for a blog or newsletter.",
+	video: "The text under a video: your words, then its sources.",
+};
 const FORMS = [
 	{ value: "post", label: "Post" },
 	{ value: "article", label: "Article" },
+	{ value: "video", label: "Video" },
 ];
 
 /** The finished text with its sources, ready to paste where it will be read. */
 export function Finish({
 	scriptId,
 	title,
+	caption,
 	text,
 	placed,
 	close,
 }: {
 	scriptId: Id<"scripts">;
 	title: string;
+	caption: string;
 	text: string;
 	placed: readonly PlacedClaim[];
 	close: () => void;
@@ -61,7 +65,7 @@ export function Finish({
 	);
 	const hidden = privateSources(backed);
 	const open = placed.filter(
-		(one) => needsDecision(one) || notChecked(one) || isWorking(one.claim),
+		(one) => needsYou(one) || one.standing === "working",
 	).length;
 	const cites = [
 		...new Map(
@@ -145,39 +149,46 @@ export function Finish({
 					value={form}
 					onValueChange={setForm}
 				/>
-				<p className="text-sm text-kumo-subtle">
-					{form === "post"
-						? "Plain text, for LinkedIn, X or an email."
-						: "Numbered links and a source list, for a blog or newsletter."}
-				</p>
-				<div className="max-h-[40dvh] overflow-y-auto rounded-md bg-kumo-canvas p-4 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] ring ring-kumo-hairline">
-					{ready}
-				</div>
+				<p className="text-sm text-kumo-subtle">{HINTS[form]}</p>
+				{form === "video" ? (
+					<VideoCaption
+						scriptId={scriptId}
+						caption={caption}
+						quotes={publicSources(backed)}
+						onCopy={done}
+					/>
+				) : (
+					<>
+						<div className="max-h-[40dvh] overflow-y-auto rounded-md bg-kumo-canvas p-4 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] ring ring-kumo-hairline">
+							{ready}
+						</div>
+						<div className="flex flex-wrap items-center gap-2">
+							<Button variant="primary" icon={CopyIcon} onClick={copyIt}>
+								{form === "post" ? "Copy post" : "Copy article"}
+							</Button>
+							{form === "article" && (
+								<Button
+									icon={DownloadSimpleIcon}
+									onClick={() => {
+										done();
+										download(
+											fileName(title, "md"),
+											new Blob([ready], { type: "text/markdown" }),
+										);
+									}}
+								>
+									Download .md
+								</Button>
+							)}
+						</div>
+					</>
+				)}
 				{hidden > 0 && (
 					<p className="text-sm text-kumo-subtle">
 						{hidden} {hidden === 1 ? "source is" : "sources are"} your own file
 						or text, so readers don’t see {hidden === 1 ? "it" : "them"} listed.
 					</p>
 				)}
-				<div className="flex flex-wrap items-center gap-2">
-					<Button variant="primary" icon={CopyIcon} onClick={copyIt}>
-						{form === "post" ? "Copy post" : "Copy article"}
-					</Button>
-					{form === "article" && (
-						<Button
-							icon={DownloadSimpleIcon}
-							onClick={() => {
-								done();
-								download(
-									fileName(title, "md"),
-									new Blob([ready], { type: "text/markdown" }),
-								);
-							}}
-						>
-							Download .md
-						</Button>
-					)}
-				</div>
 				{cites.length > 0 && (
 					<section className="flex flex-col gap-2 border-t border-kumo-hairline pt-4">
 						<h3 className="text-sm font-medium">Post a source with it</h3>

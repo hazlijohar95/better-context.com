@@ -35,7 +35,7 @@ const chosen = drafts.filter(({ id }) => only?.includes(id) ?? true);
 
 async function run(draft: Draft, turn: number) {
 	const start = performance.now();
-	const { claims, usage } = await findClaims(draft.body, model);
+	const { claims, usage } = await findClaims(draft.body, { model });
 	const seconds = (performance.now() - start) / 1000;
 	const texts = claims.map((claim) => claim.plain ?? claim.text);
 	const has = (words: string) => texts.some((text) => text.includes(words));

@@ -12,7 +12,8 @@ export type Backed = { span: Span; cites: readonly Citable[] };
 const isPublic = (cite: Citable): cite is Citable & { url: string } =>
 	cite.url !== undefined && !cite.file;
 
-function publicSources(
+/** The pages a text rests on that its readers can open, each once. */
+export function publicSources(
 	backed: readonly Backed[],
 ): (Citable & { url: string })[] {
 	const byUrl = new Map<string, Citable & { url: string }>();

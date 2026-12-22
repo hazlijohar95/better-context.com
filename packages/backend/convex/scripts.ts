@@ -6,7 +6,7 @@ import { note } from "./events";
 import { fixesOf } from "./lib/fixes";
 import { requireNewDraft } from "./lib/free";
 import { fail, mine, userMutation, userQuery } from "./lib/functions";
-import { MAX_SCRIPT } from "./lib/input";
+import { MAX_CAPTION, MAX_SCRIPT } from "./lib/input";
 import { locator } from "./lib/locate";
 import { checked, claimView } from "./lib/views";
 import { keepIt } from "./quotes";
@@ -164,6 +164,23 @@ export const rename = userMutation({
 	},
 });
 
+/** What goes above the sources when the script is posted; see lib/post.ts. */
+export const setCaption = userMutation({
+	args: { scriptId: v.id("scripts"), text: v.string() },
+	handler: async (ctx, args) => {
+		if (args.text.length > MAX_CAPTION) {
+			fail(
+				"refused",
+				`This text can have up to ${MAX_CAPTION.toLocaleString("en")} characters.`,
+			);
+		}
+		const script = mine(ctx, await ctx.db.get("scripts", args.scriptId));
+		await ctx.db.patch("scripts", script._id, {
+			caption: args.text.trim() ? args.text : undefined,
+		});
+	},
+});
+
 export const versions = userQuery({
 	args: { scriptId: v.id("scripts") },
 	handler: async (ctx, args) => {
@@ -216,7 +233,7 @@ export const finish = userMutation({
 			.take(MOST_CLAIMS);
 		const kept = new Set<Id<"quotes">>();
 		for (const claim of claims) {
-			if (claim.status !== "done" || claim.own) continue;
+			if (claim.status !== "done" || claim.kept) continue;
 			const view = await claimView(ctx, claim);
 			const lines = [claim.text, ...fixesOf(checked(view))];
 			if (!lines.some((line) => find(line) !== null)) continue;

@@ -63,15 +63,17 @@ export const useKeepQuote = () =>
 		editQuote(store, quoteId, (quote) => ({ ...quote, kept: true })),
 	);
 
-export const useSetOwn = () =>
-	useMutation(api.checks.setOwn).withOptimisticUpdate(
-		(store, { claimId, own }) => {
+export const useKeepLine = () =>
+	useMutation(api.checks.keep).withOptimisticUpdate(
+		(store, { claimId, kept }) => {
 			for (const { args, value } of store.getAllQueries(api.scripts.claims)) {
-				if (!value?.some((claim) => claim._id === claimId)) continue;
-				const claims = value.map((claim) =>
-					claim._id === claimId ? { ...claim, own: own || undefined } : claim,
+				store.setQuery(
+					api.scripts.claims,
+					args,
+					value?.map((claim) =>
+						claim._id === claimId ? { ...claim, kept } : claim,
+					),
 				);
-				store.setQuery(api.scripts.claims, args, claims);
 			}
 		},
 	);

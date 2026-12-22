@@ -196,6 +196,8 @@ export default defineSchema({
 		userId: v.id("users"),
 		title: v.string(),
 		body: v.string(),
+		/** What the user wrote to post with it, above the sources. */
+		caption: v.optional(v.string()),
 		/** Goes up by one per save, so a second tab can't overwrite the first. */
 		revision: v.number(),
 		updatedAt: v.number(),
@@ -257,8 +259,6 @@ export default defineSchema({
 		quotations: v.optional(v.array(v.string())),
 		/** Sources the writer gave for this line, after a first answer. */
 		given: v.optional(v.array(v.id("sources"))),
-		/** The writer stands behind it themselves: their own data or view. */
-		own: v.optional(v.boolean()),
 		status: v.union(
 			v.literal("waiting"),
 			v.literal("searching"),
@@ -269,9 +269,13 @@ export default defineSchema({
 		),
 		/** How many pages are being read or compared. */
 		pages: v.optional(v.number()),
+		/** Whose pages those are, such as "nasa.gov". */
+		sites: v.optional(v.array(v.string())),
 		verdict: v.optional(vVerdict),
 		reason: v.optional(v.string()),
 		suggestion: v.optional(v.string()),
+		/** They have seen the verdict and stand behind the line as it is. */
+		kept: v.optional(v.boolean()),
 	})
 		.index("by_script", ["scriptId"])
 		.index("by_user", ["userId"]),

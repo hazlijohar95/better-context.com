@@ -68,6 +68,7 @@ const Spotted = z.object({
 		}),
 	),
 });
+type Spotted = z.infer<typeof Spotted>["claims"];
 
 const SPOT = `You find the factual claims in a writer's draft that need a source.
 
@@ -85,15 +86,27 @@ List every claim, in the draft's order. Don't leave any out, however many there 
 
 const DOMAIN = /^([a-z0-9-]+\.)+[a-z]{2,}$/;
 
-/** The sentences of a draft that need a source, in the draft's own words. */
+/**
+ * The sentences of a draft that need a source, in the draft's own words.
+ * `onFound` gets all of them so far each time there is another, so checking the
+ * first can start while the rest are still being found.
+ */
 export async function findClaims(
 	body: string,
-	model?: Model,
+	{
+		model,
+		onFound,
+	}: {
+		model?: Model | undefined;
+		onFound?: (claims: Claim[]) => Promise<void>;
+	} = {},
 ): Promise<{ claims: Claim[]; usage: Usage }> {
 	const draft = readDraft(body);
-	const { plain } = draft;
+	const parts = partsOf(draft.plain, PART);
+	const soFar: Spotted[] = parts.map(() => []);
+	let told = 0;
 	const answers = await Promise.all(
-		partsOf(plain, PART).map(({ before, text }) =>
+		parts.map(({ before, text }, part) =>
 			ask({
 				schema: Spotted,
 				system: SPOT,
@@ -103,43 +116,95 @@ export async function findClaims(
 				].join("\n\n"),
 				effort: "low",
 				model,
+				onText:
+					onFound &&
+					(async (json) => {
+						const spotted = finished(json);
+						if (spotted.length <= (soFar[part]?.length ?? 0)) return;
+						soFar[part] = spotted;
+						const claims = claimsIn(body, draft, spansOf(draft, soFar.flat()));
+						if (claims.length <= told) return;
+						told = claims.length;
+						await onFound(claims);
+					}),
 			}),
 		),
 	);
 
-	const find = sentenceFinder(plain);
-	const spans: (Span & { queries: string[] })[] = [];
-	const add = (span: Span, queries: string[]) => {
-		const known = spans.some((s) => span.start < s.end && s.start < span.end);
-		if (!known && queries.length > 0) spans.push({ ...span, queries });
-	};
-	let lost = 0;
-	for (const { text, ...search } of answers.flatMap((a) => a.answer.claims)) {
-		// Only sentences that are really in the draft count.
-		const span = find(text);
-		if (span) add(span, searchesFor(search));
-		else lost++;
+	const spotted = answers.flatMap(({ answer }) => answer.claims);
+	const spans = spansOf(draft, spotted);
+	if (spans.length < spotted.length) {
+		console.warn(
+			"Claims that aren't in the draft, or are there twice",
+			spotted.length - spans.length,
+		);
 	}
-	if (lost > 0) console.warn("Claims that aren't in the draft", lost);
-
-	// Someone's exact words always get looked at, whatever the model listed.
+	// Someone's exact words always get looked at, whatever the model listed. Only
+	// now, because the model may still have listed the sentence they are in.
+	const { plain } = draft;
 	for (const quotation of quotationsIn(plain)) {
 		const span = sentencesAround(plain, quotation);
-		const place = placeIn(draft, body, span);
+		if (spans.some((known) => overlaps(known, span))) continue;
 		if (
 			isAttributed(plain.slice(span.start, span.end)) ||
-			linksAt(draft, body, place).cited.length > 0
+			linksAt(draft, body, placeIn(draft, body, span)).cited.length > 0
 		) {
-			add(span, [quotation.said.slice(0, 300)]);
+			spans.push({ ...span, queries: [quotation.said.slice(0, 300)] });
 		}
 	}
+	return {
+		claims: claimsIn(body, draft, spans),
+		usage: total(answers.map((a) => a.usage)),
+	};
+}
 
-	const claims = spans
+/** The claims that are complete in an answer that is still being written. */
+export function finished(soFar: string): Spotted {
+	const end = soFar.lastIndexOf("}");
+	if (end === -1) return [];
+	try {
+		// Closing the list after the last whole claim makes it valid JSON. If that
+		// brace was inside some text it doesn't, and the next one will.
+		const { data } = Spotted.safeParse(
+			JSON.parse(`${soFar.slice(0, end + 1)}]}`),
+		);
+		return data?.claims ?? [];
+	} catch {
+		return [];
+	}
+}
+
+type Draft = ReturnType<typeof readDraft>;
+type ToSearch = Span & { queries: string[] };
+
+const overlaps = (a: Span, b: Span) => a.start < b.end && b.start < a.end;
+
+/** Where the listed sentences are. Only ones that are really in the draft count. */
+function spansOf({ plain }: Draft, spotted: Spotted): ToSearch[] {
+	const find = sentenceFinder(plain);
+	const spans: ToSearch[] = [];
+	for (const { text, ...search } of spotted) {
+		const span = find(text);
+		const queries = searchesFor(search);
+		if (!span || queries.length === 0) continue;
+		if (spans.some((known) => overlaps(known, span))) continue;
+		spans.push({ ...span, queries });
+	}
+	return spans;
+}
+
+/** Those sentences as claims, in the draft's order, with what they rest on. */
+function claimsIn(
+	body: string,
+	draft: Draft,
+	spans: readonly ToSearch[],
+): Claim[] {
+	return [...spans]
 		.sort((a, b) => a.start - b.start)
 		.map(({ queries, ...span }): Claim => {
 			const place = placeIn(draft, body, span);
 			const text = body.slice(place.start, place.end);
-			const words = plain.slice(span.start, span.end);
+			const words = draft.plain.slice(span.start, span.end);
 			const { cited, nearby } = linksAt(draft, body, place);
 			const quotations = quotationsIn(words).map(({ said }) => said);
 			return {
@@ -151,7 +216,6 @@ export async function findClaims(
 				...(quotations.length > 0 ? { quotations } : {}),
 			};
 		});
-	return { claims, usage: total(answers.map((a) => a.usage)) };
 }
 
 function searchesFor(search: {
@@ -275,7 +339,14 @@ export async function gather(
 	claim: Claim,
 	/** From the Library. `link` is set on one that stands in for a linked page. */
 	own: readonly Material[] = [],
-	model?: Model,
+	{
+		model,
+		onReading,
+	}: {
+		model?: Model;
+		/** Gets the addresses once it is known what will be read. */
+		onReading?: (urls: string[]) => Promise<void>;
+	} = {},
 ): Promise<{ pages: Material[]; unread: string[]; failed: boolean }> {
 	const standIns = new Set(own.map((page) => page.link));
 	const links = (claim.cited ?? []).filter((link) => !standIns.has(link));
@@ -297,9 +368,9 @@ export async function gather(
 		...own.map((page) => page.url),
 	]);
 	const room = Math.max(MIN_SEARCHED, MAX_PAGES - known.size);
-	const searched = await readPages(
-		urls.filter((url) => !known.has(url)).slice(0, room),
-	);
+	const toRead = urls.filter((url) => !known.has(url)).slice(0, room);
+	await onReading?.([...wanted.map(({ url }) => url), ...toRead]);
+	const searched = await readPages(toRead);
 	const pages: Material[] = [];
 	const unread: string[] = links.filter((link) => address(link) === null);
 	for (const [index, { link }] of wanted.entries()) {

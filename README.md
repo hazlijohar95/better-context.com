@@ -157,6 +157,7 @@ opens the address in `homepage_url` in its `manifest.json`; use `http://localhos
 | `pnpm typecheck`                                    | `tsc` in every package                                                                           |
 | `pnpm check` / `pnpm format`                        | Biome lint + format                                                                              |
 | `pnpm --filter @better-context/backend test`        | Tests, in memory, no deployment needed                                                           |
+| `pnpm --filter @better-context/app test`            | Tests of the rules about a draft’s words                                                         |
 | `pnpm --filter @better-context/backend eval:drafts` | How many claims a check misses in whole drafts. Spends credits ([evals](packages/backend/evals)) |
 | `pnpm --filter @better-context/backend prove`       | Checks the [proofs](packages/backend/proofs) (needs Dafny)                                       |
 | `pnpm --filter @better-context/web run deploy`      | `cf deploy` (same for `app`; `run` is needed because `pnpm deploy` is a built-in)                |

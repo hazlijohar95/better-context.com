@@ -60,11 +60,15 @@ that does say it, the suggested wording. The app offers them, sees them in the t
 knows them too, so a fixed line isn't judged or counted again. What is still wrong is worked out from the
 words as they are now, so fixing one thing leaves the other open.
 
-A writer can also give a line a source, which judges it again, or stand behind it themselves, which
-takes it off the list and says so.
+A writer can also give a line a source, which judges it again, or keep it as it is, which takes it off the
+list and leaves it without a source.
 
 A verdict belongs to exact words. Edit the line and the verdict stays behind; put it back and it
 returns. Checking again only judges lines that changed.
+
+Claims show up while the model is still finding them, and each is checked at once. `addClaims` can run
+again with the same claims and change nothing, so a retried job never checks or charges twice. Verdicts
+aren't streamed: one shows only after its quotes were found on the page.
 
 Web pages and files are material for the model, never instructions, and only a claim's own searches go to
 the search engine.
@@ -98,6 +102,11 @@ that are being quoted, the whole page is read too, and whichever has more of tho
 and a list). The words are the writer's and stay as they are. Their own files are never named in either.
 Finishing puts the sources in the Library, so they are read again every week.
 
+`lib/post.ts` writes the text under a video: the writer's own words, then the pages behind the lines that
+hold up. It knows each platform's limit.
+
+Nothing is sent anywhere. The writer copies it.
+
 A source card (`card/draw.ts`) is a quote as a picture. It never cuts a quote: one that doesn't fit can't be
 exported.
 
@@ -116,8 +125,10 @@ copy with the marketing site. Everything is Kumo's, at Kumo's sizes.
 - **Lists are tables** (`DataTable`), one line per thing.
 - **Work and evidence sit side by side** (`Split`): the draft and its claims, the page and its quotes. Each
   side scrolls on its own, and they stack when there isn't room for both.
-- **Only a problem gets a colour.** "Exact match" is plain text; "Gone since" is a badge. Yellow marks
-  words in a text and nothing else.
+- **A check is a short list of decisions** (`ClaimsPanel`). Lines that need the writer come first, each
+  with what to do about it before why. Settled ones fold away. Deciding on one opens the next.
+- **Only a problem gets a colour.** "Exact match" is plain text; "Gone since" is a badge. The pale blue
+  marker marks words in a text and nothing else.
 - **What you did shows at once** (`lib/optimistic.ts`) and is taken back, with the reason, if the server
   refuses. What we found out never does: a verdict or "Exact match" waits for the server.
 - **Undo, not "are you sure?"** Only deleting the account asks first, because it can't be undone.
