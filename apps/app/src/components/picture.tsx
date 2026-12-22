@@ -29,8 +29,9 @@ export function Picture({
 		<div
 			aria-hidden="true"
 			className="shrink-0"
-			// The drawings leave room around them that reads as an indent.
-			style={{ width: size, margin: size * -0.1 }}
+			// The drawings leave room around them that reads as an indent. Below, it
+			// keeps them off the words.
+			style={{ width: size, margin: size * -0.1, marginBottom: 0 }}
 		>
 			<Sticker icon={icon} palette={PALETTE} loop={busy} />
 		</div>
