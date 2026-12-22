@@ -35,7 +35,7 @@ import {
 	placeClaims,
 	settled,
 } from "../lib/claims";
-import { useOffline } from "../lib/connection";
+import { useLasting, useOffline } from "../lib/connection";
 import { useRenameScript } from "../lib/optimistic";
 import { type SaveState, useScriptText } from "../lib/script-text";
 
@@ -437,11 +437,16 @@ function Saved({
 	error: string | null;
 	retry: () => void;
 }) {
+	const slow = useLasting(state === "saving", 5_000);
 	return (
 		<p className="shrink-0 text-sm text-kumo-subtle" role="status">
 			{state === "saved" && "Saved"}
 			{state === "saving" &&
-				(offline ? "Offline, kept in this browser" : "Saving…")}
+				(offline
+					? "Offline, kept in this browser"
+					: slow
+						? "Still saving, kept in this browser"
+						: "Saving…")}
 			{state === "failed" && (
 				<span className="text-kumo-danger">
 					Not saved. {error}{" "}

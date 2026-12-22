@@ -21,6 +21,7 @@ import type * as lib_input from "../lib/input.js";
 import type * as lib_limits from "../lib/limits.js";
 import type * as lib_locate from "../lib/locate.js";
 import type * as lib_pageText from "../lib/pageText.js";
+import type * as lib_plan from "../lib/plan.js";
 import type * as lib_verdict from "../lib/verdict.js";
 import type * as lib_views from "../lib/views.js";
 import type * as lib_web from "../lib/web.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   "lib/limits": typeof lib_limits;
   "lib/locate": typeof lib_locate;
   "lib/pageText": typeof lib_pageText;
+  "lib/plan": typeof lib_plan;
   "lib/verdict": typeof lib_verdict;
   "lib/views": typeof lib_views;
   "lib/web": typeof lib_web;
