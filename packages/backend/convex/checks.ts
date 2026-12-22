@@ -17,7 +17,7 @@ import { limits, spend } from "./lib/limits";
 import { locate, locator } from "./lib/locate";
 import { excerpt } from "./lib/pageText";
 import { numbersComeFrom, type Role, settle } from "./lib/verdict";
-import { type Page, readPage, searchWeb } from "./lib/web";
+import { BRIEF, type Page, readPage, searchWeb } from "./lib/web";
 import { quoteAt } from "./quotes";
 import { vBlock, vDate, vRole, vVerdict } from "./schema";
 import { keepVersion } from "./scripts";
@@ -381,7 +381,7 @@ export const judge = internalAction({
 			pages: urls.length,
 		});
 		const readings = await Promise.allSettled(
-			urls.map((url) => readPage(url, DAY_MS)),
+			urls.map((url) => readPage(url, DAY_MS, [], BRIEF)),
 		);
 		const pages = readings.flatMap((r) =>
 			r.status === "fulfilled" && r.value.ok ? [r.value.page] : [],

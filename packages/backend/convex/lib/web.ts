@@ -37,6 +37,12 @@ function publishedDate(raw: string | undefined): SourceDate | undefined {
 		: { value, kind: "published", from: "page" };
 }
 
+type Patience = { timeout: number; maxRetries: number };
+/** For a page someone asked for. */
+const PATIENT: Patience = { timeout: 60_000, maxRetries: 1 };
+/** For one page of several, where a slow one would hold up the rest. */
+export const BRIEF: Patience = { timeout: 20_000, maxRetries: 0 };
+
 /**
  * Reads a public page without its menus and footers. Working out which part is
  * the article can go wrong, so if that leaves nothing, or drops `words` that
@@ -46,16 +52,17 @@ export async function readPage(
 	url: string,
 	maxAgeMs: number,
 	words: readonly string[] = [],
+	patience = PATIENT,
 ): Promise<Reading> {
 	const found = (reading: Reading) => {
 		if (!reading.ok) return -1;
 		const find = locator(reading.page.text);
 		return words.filter((one) => find(one) !== null).length;
 	};
-	const article = await scrape(url, maxAgeMs, true);
+	const article = await scrape(url, maxAgeMs, true, patience);
 	if (!article.ok && article.failure !== "empty") return article;
 	if (found(article) === words.length) return article;
-	const whole = await scrape(url, maxAgeMs, false);
+	const whole = await scrape(url, maxAgeMs, false, patience);
 	return found(whole) > found(article) ? whole : article;
 }
 
@@ -67,6 +74,7 @@ async function scrape(
 	url: string,
 	maxAgeMs: number,
 	mainContentOnly: boolean,
+	patience: Patience,
 ): Promise<Reading> {
 	let response: ContextDev.WebScrapeResponse;
 	try {
@@ -78,7 +86,7 @@ async function scrape(
 				markdownParams: { includeLinks: false, includeImages: false },
 				sharedParams: { mainContentOnly },
 			},
-			{ timeout: 60_000, maxRetries: 1 },
+			patience,
 		);
 	} catch (error) {
 		// 400 and 403: this address can't be read, now or later.
