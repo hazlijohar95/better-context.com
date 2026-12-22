@@ -1,4 +1,5 @@
 import { api } from "@better-context/backend/api";
+import { formatDay } from "@better-context/backend/lib/cite";
 import {
 	CLAIM_DAYS,
 	CLAIMS,
@@ -12,10 +13,11 @@ import {
 	DownloadSimpleIcon,
 	PaperPlaneTiltIcon,
 } from "@phosphor-icons/react";
+import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { useAccess } from "../lib/access";
+import { useAccess, useClaimsLeft } from "../lib/access";
 import { attempt } from "../lib/act";
 import { needsYou, type PlacedClaim, summary } from "../lib/claims";
 import { useOffline } from "../lib/connection";
@@ -54,6 +56,7 @@ export function ClaimsPanel({
 	download: () => void;
 }) {
 	const { state } = useAccess();
+	const claims = useClaimsLeft();
 	const [unfolded, setUnfolded] = useState(false);
 	const todo = placed.filter(
 		(one) => needsYou(one) || one.standing === "working",
@@ -110,6 +113,7 @@ export function ClaimsPanel({
 						</div>
 					)}
 				</div>
+				{!check && !loading && <HowItWorks />}
 				{check?.state === "failed" && (
 					<Banner
 						variant="error"
@@ -130,7 +134,7 @@ export function ClaimsPanel({
 						description={`${check.skipped} ${check.skipped === 1 ? "claim wasn’t" : "claims weren’t"} checked: ${
 							state === "none"
 								? `the free check covers ${FREE_CLAIMS}.`
-								: `you’ve used your ${CLAIMS} claims for these ${CLAIM_DAYS} days.`
+								: `you’ve used your ${CLAIMS} claims for these ${CLAIM_DAYS} days.${claims?.fullAt ? ` You get ${CLAIMS} more on ${formatDay(claims.fullAt)}.` : ""}`
 						}`}
 					/>
 				)}
@@ -237,17 +241,14 @@ function headline(
 		};
 	}
 	if (placed.length === 0) {
+		if (check?.skipped) return { title: "Nothing was checked" };
 		if (check?.state === "spotted") {
 			return {
 				title: "Nothing to source",
 				detail: "There are no factual claims in this draft.",
 			};
 		}
-		return {
-			title: "Check your draft",
-			detail:
-				"Each factual claim is checked against the page you link to, your Library and the web. Quotes are compared word for word. Your draft goes to Anthropic’s AI; only searches about its claims go to a search engine.",
-		};
+		return { title: check ? "Check your draft" : "How a check works" };
 	}
 	if (open > 0) {
 		return {
@@ -266,6 +267,62 @@ function headline(
 					"Some lines aren’t the ones we checked any more. Check the changes to be sure of them.",
 			}
 		: { title: "Every claim we found is settled", detail: summary(placed) };
+}
+
+/** What pressing the button does, and costs, for a draft that wasn’t checked. */
+function HowItWorks() {
+	const claims = useClaimsLeft();
+	const steps = [
+		{
+			title: "Paste your draft, links and all",
+			body: "The finished text you’re about to post.",
+		},
+		{
+			title: "Press “Check draft”",
+			body: "Claude, Anthropic’s AI, picks out every fact, number and quote. Each one is compared with the page you link to, your Library and the web.",
+		},
+		{
+			title: "Fix the lines that don’t hold up",
+			body: "You see what the source says and a wording that fits it. Then copy the draft with its sources.",
+		},
+	];
+	return (
+		<>
+			<ol className="flex flex-col gap-5">
+				{steps.map(({ title, body }, n) => (
+					<li key={title} className="flex gap-3">
+						<span
+							aria-hidden="true"
+							className="flex size-6 shrink-0 items-center justify-center rounded-full bg-kumo-tint text-sm font-medium tabular-nums"
+						>
+							{n + 1}
+						</span>
+						<div>
+							<p className="font-medium">{title}</p>
+							<p className="mt-0.5 text-pretty text-kumo-subtle">{body}</p>
+						</div>
+					</li>
+				))}
+			</ol>
+			<div className="flex flex-col gap-2 border-t border-kumo-hairline pt-4 text-sm text-kumo-subtle">
+				{claims && (
+					<p>
+						Each fact, number or quote uses 1 claim. You have {claims.left} of{" "}
+						{CLAIMS} left. Lines already checked don’t count again.
+					</p>
+				)}
+				<p>
+					Your draft goes to Anthropic. Only searches about its claims go to a
+					search engine.
+				</p>
+				<p>
+					<Link to="/example" className="text-kumo-link underline">
+						See a finished check
+					</Link>
+				</p>
+			</div>
+		</>
+	);
 }
 
 /** Claims fail together when something was down, so they go again together. */

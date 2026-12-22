@@ -31,6 +31,7 @@ export const list = userQuery({
 				updatedAt,
 				opening: body.trim().slice(0, 140),
 				checked: check !== undefined,
+				check: check?.state ?? null,
 				finished: finishedAt !== undefined,
 			}),
 		);

@@ -1,5 +1,6 @@
 import { api } from "@better-context/backend/api";
 import type { Id } from "@better-context/backend/dataModel";
+import { CLAIMS } from "@better-context/backend/lib/plan";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { createContext, useContext, useState } from "react";
@@ -13,9 +14,19 @@ const AccessContext = createContext<Access>({
 	paymentFailed: false,
 	endsAt: null,
 	free: null,
+	claims: null,
 });
 export const AccessProvider = AccessContext.Provider;
 export const useAccess = () => useContext(AccessContext);
+
+/** What the subscription still covers, or null without one. */
+export function useClaimsLeft(): Access["claims"] {
+	const { claims } = useAccess();
+	// The server only answers again when something changes, and time passing isn't that.
+	return claims?.fullAt && claims.fullAt <= Date.now()
+		? { left: CLAIMS, fullAt: null }
+		: claims;
+}
 
 /** Set around the example, where nothing is saved and nothing can be checked. */
 const ExampleContext = createContext(false);

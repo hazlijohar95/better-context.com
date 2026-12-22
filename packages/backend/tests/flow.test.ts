@@ -6,7 +6,12 @@ import { api, components, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { sendEmail } from "../convex/lib/email";
 import { fixesOf, problemOf } from "../convex/lib/fixes";
-import { CLAIMS_AT_ONCE, FREE_CLAIMS } from "../convex/lib/plan";
+import {
+	CLAIM_DAYS,
+	CLAIMS,
+	CLAIMS_AT_ONCE,
+	FREE_CLAIMS,
+} from "../convex/lib/plan";
 import { checked } from "../convex/lib/views";
 import { goneEmail } from "../convex/notices";
 import schema from "../convex/schema";
@@ -511,12 +516,54 @@ test("the list of drafts says how far each one is", async () => {
 	const ann = await person("ann");
 	const stage = async () => {
 		const [draft] = await ann.as.query(api.scripts.list);
-		return draft && { checked: draft.checked, finished: draft.finished };
+		return (
+			draft && {
+				checked: draft.checked,
+				check: draft.check,
+				finished: draft.finished,
+			}
+		);
 	};
 	await ann.as.mutation(api.scripts.create, { body: "Fact." });
-	expect(await stage()).toEqual({ checked: false, finished: false });
+	expect(await stage()).toEqual({
+		checked: false,
+		check: null,
+		finished: false,
+	});
 	const scriptId = await start(ann, "Another fact.");
-	expect(await stage()).toEqual({ checked: true, finished: false });
+	expect(await stage()).toEqual({
+		checked: true,
+		check: "spotting",
+		finished: false,
+	});
 	await ann.as.mutation(api.scripts.finish, { scriptId });
-	expect(await stage()).toEqual({ checked: true, finished: true });
+	expect(await stage()).toEqual({
+		checked: true,
+		check: "spotting",
+		finished: true,
+	});
+});
+
+test("a subscriber sees what is left, and when it starts again", async () => {
+	const { person, start, spot } = await setUp();
+	const ann = await person("ann", "active");
+	const left = async () =>
+		(await ann.as.query(api.billing.access)).claims ?? null;
+	expect(await left()).toEqual({ left: CLAIMS, fullAt: null });
+
+	const claims = lines(3);
+	const scriptId = await start(ann, draftOf(claims));
+	await spot(scriptId, claims);
+	const used = await left();
+	expect(used?.left).toBe(CLAIMS - 3);
+	expect(used?.fullAt).toBeGreaterThan(Date.now());
+	expect(used?.fullAt).toBeLessThanOrEqual(Date.now() + CLAIM_DAYS * 864e5);
+
+	vi.setSystemTime(used?.fullAt ?? 0);
+	expect(await left()).toEqual({ left: CLAIMS, fullAt: null });
+
+	const bob = await person("bob");
+	const access = await bob.as.query(api.billing.access);
+	expect(access.claims).toBeNull();
+	expect(access.free?.left).toBe(FREE_CLAIMS);
 });

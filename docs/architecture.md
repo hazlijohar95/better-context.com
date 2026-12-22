@@ -166,6 +166,7 @@ everything that saves, reads a page or runs a check, except the free check. Some
 copy and export.
 
 `lib/limits.ts` caps pages, checks and claims per person, because the price is flat and the costs aren't.
+`billing.access` says how many claims are left and when they start again. The sidebar and Settings show it.
 
 **The free check** (`lib/free.ts`): someone who never subscribed can check one draft, up to 15 claims. It is
 kept under a hash of the email address, which outlives the account, and a daily cap for everyone together

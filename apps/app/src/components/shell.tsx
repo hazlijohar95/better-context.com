@@ -25,8 +25,9 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { forwardRef, type ReactNode, useEffect } from "react";
-import { type Access, useStripe } from "../lib/access";
+import { type Access, useClaimsLeft, useStripe } from "../lib/access";
 import { useOffline } from "../lib/connection";
+import { ClaimsLeft } from "./claims-left";
 
 /** Lets Kumo's links go through the router instead of reloading the page. */
 const RouterLink = forwardRef<HTMLAnchorElement, LinkComponentProps>(
@@ -119,6 +120,7 @@ function Places() {
 				)}
 			</Sidebar.Content>
 			<Sidebar.Footer className="h-auto flex-col items-stretch gap-1 py-2">
+				<Used />
 				<Sidebar.Menu>
 					<Sidebar.MenuButton
 						href="/invite"
@@ -131,6 +133,19 @@ function Places() {
 				<Account />
 			</Sidebar.Footer>
 		</Sidebar>
+	);
+}
+
+/** What the subscription has left. Someone on the free check gets a notice. */
+function Used() {
+	if (!useClaimsLeft()) return null;
+	return (
+		<Link
+			to="/settings"
+			className="block rounded-md px-3 py-2 hover:bg-kumo-tint"
+		>
+			<ClaimsLeft />
+		</Link>
 	);
 }
 
