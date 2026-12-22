@@ -24,9 +24,11 @@ import { type ReactNode, useState } from "react";
 import { useIsExample } from "../lib/access";
 import { attempt, copy, offerUndo } from "../lib/act";
 import { useRemoveQuote, useSetCaveat } from "../lib/optimistic";
+import { compare } from "../lib/words";
 import { CardMaker } from "./card-maker";
 import { ClipMaker } from "./clip-maker";
 import { DataTable, OpenRow } from "./data-table";
+import { Marked } from "./rewrite";
 
 /** A quote beside its page, with what must stay with it: date and caveat. */
 export function QuoteItem({ quote }: { quote: QuoteView }) {
@@ -56,6 +58,7 @@ export function Proof({
 	quote,
 	label,
 	lead = false,
+	corrects,
 	action,
 }: {
 	quote: QuoteView;
@@ -63,18 +66,22 @@ export function Proof({
 	label?: string | undefined;
 	/** The one that decides it. */
 	lead?: boolean;
+	/** What the draft says instead of its words. Where they differ is marked. */
+	corrects?: string | undefined;
 	/** What can be done with it. Without one it is only shown. */
 	action?: ReactNode;
 }) {
 	const { cite } = quote;
 	const host = cite.url && new URL(cite.url).hostname.replace(/^www\./, "");
+	const marks =
+		corrects === undefined ? undefined : compare(corrects, cite.text)?.to;
 	return (
 		<figure className="flex flex-col gap-2">
 			{label && <p className="text-sm text-kumo-subtle">{label}</p>}
 			<blockquote
 				className={`font-serif whitespace-pre-line text-pretty ${lead ? "text-xl leading-normal" : "text-base leading-relaxed"}`}
 			>
-				“{cite.text}”
+				“{marks ? <Marked pieces={marks} as="ins" /> : cite.text}”
 			</blockquote>
 			{/* A check's own caveat is the reason, which is already above. */}
 			{quote.caveat?.from !== "check" && <Caveat quote={quote} />}
@@ -86,9 +93,12 @@ export function Proof({
 					{host && host !== cite.publisher && <span>{host} ·</span>}
 					<span>{when(cite)}</span>
 				</div>
-				<div className="flex min-h-7 flex-wrap items-center gap-x-1">
+				<div
+					className={`flex flex-wrap items-center gap-x-1 ${corrects === undefined ? "min-h-7" : ""}`}
+				>
 					<span className="mr-auto">
-						<Standing quote={quote} />
+						{/* "Exact match" would seem to be about the line it corrects. */}
+						<Standing quote={quote} onlyProblems={corrects !== undefined} />
 					</span>
 					{action && <QuoteActions quote={quote} action={action} />}
 				</div>
@@ -209,7 +219,13 @@ function Caveat({ quote: { caveat } }: { quote: QuoteView }) {
 }
 
 /** How the words stand against the live page. Only a problem gets a badge. */
-function Standing({ quote }: { quote: QuoteView }) {
+function Standing({
+	quote,
+	onlyProblems = false,
+}: {
+	quote: QuoteView;
+	onlyProblems?: boolean;
+}) {
 	if (quote.cite.pasted) {
 		return (
 			<Tooltip content="You pasted this text. We haven’t matched it to the live page.">
@@ -231,6 +247,7 @@ function Standing({ quote }: { quote: QuoteView }) {
 			</Tooltip>
 		);
 	}
+	if (onlyProblems) return null;
 	return (
 		<Tooltip content="Every word matches the page we read.">
 			<span className="inline-flex items-center gap-1 text-sm text-kumo-subtle">

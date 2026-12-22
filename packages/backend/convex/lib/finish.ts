@@ -94,6 +94,13 @@ function writtenOut(
 	return { words: words + text.slice(at), references };
 }
 
+/** How a source is listed, before its address. */
+export const sourceName = ({
+	publisher,
+	date,
+}: Pick<Citable, "publisher" | "date">): string =>
+	date ? `${publisher}, ${formatDate(date)}` : publisher;
+
 /** Plain text for places that show Markdown as asterisks. */
 export function asPost(text: string, backed: readonly Backed[]): string {
 	const sources = publicSources(backed);
@@ -120,12 +127,7 @@ export function asPost(text: string, backed: readonly Backed[]): string {
 			.replace(/\n{3,}/g, "\n\n")
 			.trim(),
 	);
-	const lines = sources.map((cite) => {
-		const about = cite.date
-			? `${cite.publisher}, ${formatDate(cite.date)}`
-			: cite.publisher;
-		return `${about}: ${cite.url}`;
-	});
+	const lines = sources.map((cite) => `${sourceName(cite)}: ${cite.url}`);
 	lines.push(...written.references.map(release));
 	return lines.length === 0
 		? words

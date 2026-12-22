@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import type { PlacedClaim } from "../lib/claims";
+import type { Part } from "../lib/paragraphs";
 import { pasteLinks } from "../lib/paste";
 import { countWords, speakingTime, WORDS_A_MINUTE } from "../lib/words";
 import { glide, ownPane } from "./screen";
@@ -110,8 +111,8 @@ export function ScriptEditor({
 }
 
 /** The text cut into claims and what lies between. Overlaps keep the first. */
-function pieces(text: string, claims: readonly PlacedClaim[]) {
-	const out: { start: number; end: number; placed?: PlacedClaim }[] = [];
+export function pieces(text: string, claims: readonly PlacedClaim[]) {
+	const out: Part<PlacedClaim>[] = [];
 	let at = 0;
 	for (const placed of claims) {
 		if (!placed.span || placed.span.start < at) continue;

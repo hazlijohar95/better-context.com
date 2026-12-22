@@ -330,3 +330,42 @@ test("a search for a long line starts from what is telling in it", () => {
 	);
 	expect(searchTerms("it is so")).toBe("it is so");
 });
+
+test("corrects a quotation from the page it is judged on, not one that sounds closer", async () => {
+	const said = "Shorts are averaging 70 billion views a day";
+	const quoting = {
+		text: `YouTube’s 2024 letter to creators put it plainly: “${said}.”`,
+		queries: ["q"],
+		quotations: [said],
+	};
+	const other = page(
+		"Shorts now averages over 70 billion views a day, we hear.",
+	);
+	const quote =
+		"Shorts is averaging over 70 billion daily views, and the number of channels uploading Shorts has grown 50% year over year.";
+	const letter = {
+		...page(`Dear creators. ${quote} More soon.`),
+		url: "https://blog.youtube/letter",
+	};
+	const wordings = async (found: object[]) => {
+		answers.push({
+			verdict: "supported",
+			reason: "",
+			suggestion: null,
+			evidence: found,
+		});
+		const { result } = await judgeClaim(quoting, [other, letter]);
+		return result.wordings.map(({ page, start, end, match }) => [
+			page.url,
+			page.text.slice(start, end),
+			match,
+		]);
+	};
+	expect(await wordings([evidence(quote, { page: 2 })])).toEqual([
+		[letter.url, "Shorts is averaging over 70 billion daily views", "differs"],
+	]);
+	// With nothing to go by, the likeliest page is still offered.
+	expect(await wordings([])).toEqual([
+		[other.url, "Shorts now averages over 70 billion views a day", "differs"],
+	]);
+});

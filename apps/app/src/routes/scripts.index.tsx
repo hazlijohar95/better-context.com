@@ -7,7 +7,6 @@ import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState } from "react";
 import { DataTable, LoadingRows, OpenRow } from "../components/data-table";
 import { PageTitle } from "../components/page-title";
 import { Page, ScreenTitle, TopBar } from "../components/screen";
@@ -122,29 +121,16 @@ function ScriptList() {
 }
 
 function NewScript() {
-	const create = useMutation(api.scripts.create);
 	const blocked = useCheckBlocked();
 	const navigate = useNavigate();
-	const [busy, setBusy] = useState(false);
 	return (
 		<Button
 			size="sm"
 			variant="primary"
 			icon={PlusIcon}
-			loading={busy}
 			disabled={blocked !== null}
 			title={blocked ?? undefined}
-			onClick={async () => {
-				setBusy(true);
-				const scriptId = await attempt(
-					"The draft wasn’t created",
-					create({ body: "" }),
-				);
-				setBusy(false);
-				if (scriptId) {
-					await navigate({ to: "/scripts/$scriptId", params: { scriptId } });
-				}
-			}}
+			onClick={() => navigate({ to: "/scripts/new" })}
 		>
 			New draft
 		</Button>

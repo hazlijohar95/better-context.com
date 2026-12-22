@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ExampleRouteImport } from './routes/example'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as OwnerRouteImport } from './routes/owner'
+import { Route as ReadingRouteImport } from './routes/reading'
 import { Route as SaveRouteImport } from './routes/save'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SubscribeRouteImport } from './routes/subscribe'
@@ -21,6 +22,7 @@ import { Route as LabsPageRouteImport } from './routes/labs.$page'
 import { Route as RCodeRouteImport } from './routes/r.$code'
 import { Route as ScriptsIndexRouteImport } from './routes/scripts.index'
 import { Route as ScriptsScriptIdRouteImport } from './routes/scripts.$scriptId'
+import { Route as ScriptsNewRouteImport } from './routes/scripts.new'
 import { Route as SourcesSourceIdRouteImport } from './routes/sources.$sourceId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +43,11 @@ const InviteRoute = InviteRouteImport.update({
 const OwnerRoute = OwnerRouteImport.update({
   id: '/owner',
   path: '/owner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReadingRoute = ReadingRouteImport.update({
+  id: '/reading',
+  path: '/reading',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SaveRoute = SaveRouteImport.update({
@@ -83,6 +90,11 @@ const ScriptsScriptIdRoute = ScriptsScriptIdRouteImport.update({
   path: '/scripts/$scriptId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ScriptsNewRoute = ScriptsNewRouteImport.update({
+  id: '/scripts/new',
+  path: '/scripts/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SourcesSourceIdRoute = SourcesSourceIdRouteImport.update({
   id: '/sources/$sourceId',
   path: '/sources/$sourceId',
@@ -94,12 +106,14 @@ export interface FileRoutesByFullPath {
   '/example': typeof ExampleRoute
   '/invite': typeof InviteRoute
   '/owner': typeof OwnerRoute
+  '/reading': typeof ReadingRoute
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
   '/labs/$page': typeof LabsPageRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
+  '/scripts/new': typeof ScriptsNewRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
   '/labs/': typeof LabsIndexRoute
   '/scripts/': typeof ScriptsIndexRoute
@@ -109,12 +123,14 @@ export interface FileRoutesByTo {
   '/example': typeof ExampleRoute
   '/invite': typeof InviteRoute
   '/owner': typeof OwnerRoute
+  '/reading': typeof ReadingRoute
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
   '/labs/$page': typeof LabsPageRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
+  '/scripts/new': typeof ScriptsNewRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
   '/labs': typeof LabsIndexRoute
   '/scripts': typeof ScriptsIndexRoute
@@ -125,12 +141,14 @@ export interface FileRoutesById {
   '/example': typeof ExampleRoute
   '/invite': typeof InviteRoute
   '/owner': typeof OwnerRoute
+  '/reading': typeof ReadingRoute
   '/save': typeof SaveRoute
   '/settings': typeof SettingsRoute
   '/subscribe': typeof SubscribeRoute
   '/labs/$page': typeof LabsPageRoute
   '/r/$code': typeof RCodeRoute
   '/scripts/$scriptId': typeof ScriptsScriptIdRoute
+  '/scripts/new': typeof ScriptsNewRoute
   '/sources/$sourceId': typeof SourcesSourceIdRoute
   '/labs/': typeof LabsIndexRoute
   '/scripts/': typeof ScriptsIndexRoute
@@ -142,12 +160,14 @@ export interface FileRouteTypes {
     | '/example'
     | '/invite'
     | '/owner'
+    | '/reading'
     | '/save'
     | '/settings'
     | '/subscribe'
     | '/labs/$page'
     | '/r/$code'
     | '/scripts/$scriptId'
+    | '/scripts/new'
     | '/sources/$sourceId'
     | '/labs/'
     | '/scripts/'
@@ -157,12 +177,14 @@ export interface FileRouteTypes {
     | '/example'
     | '/invite'
     | '/owner'
+    | '/reading'
     | '/save'
     | '/settings'
     | '/subscribe'
     | '/labs/$page'
     | '/r/$code'
     | '/scripts/$scriptId'
+    | '/scripts/new'
     | '/sources/$sourceId'
     | '/labs'
     | '/scripts'
@@ -172,12 +194,14 @@ export interface FileRouteTypes {
     | '/example'
     | '/invite'
     | '/owner'
+    | '/reading'
     | '/save'
     | '/settings'
     | '/subscribe'
     | '/labs/$page'
     | '/r/$code'
     | '/scripts/$scriptId'
+    | '/scripts/new'
     | '/sources/$sourceId'
     | '/labs/'
     | '/scripts/'
@@ -188,12 +212,14 @@ export interface RootRouteChildren {
   ExampleRoute: typeof ExampleRoute
   InviteRoute: typeof InviteRoute
   OwnerRoute: typeof OwnerRoute
+  ReadingRoute: typeof ReadingRoute
   SaveRoute: typeof SaveRoute
   SettingsRoute: typeof SettingsRoute
   SubscribeRoute: typeof SubscribeRoute
   LabsPageRoute: typeof LabsPageRoute
   RCodeRoute: typeof RCodeRoute
   ScriptsScriptIdRoute: typeof ScriptsScriptIdRoute
+  ScriptsNewRoute: typeof ScriptsNewRoute
   SourcesSourceIdRoute: typeof SourcesSourceIdRoute
   LabsIndexRoute: typeof LabsIndexRoute
   ScriptsIndexRoute: typeof ScriptsIndexRoute
@@ -227,6 +253,13 @@ declare module '@tanstack/react-router' {
       path: '/owner'
       fullPath: '/owner'
       preLoaderRoute: typeof OwnerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reading': {
+      id: '/reading'
+      path: '/reading'
+      fullPath: '/reading'
+      preLoaderRoute: typeof ReadingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/save': {
@@ -285,6 +318,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ScriptsScriptIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/scripts/new': {
+      id: '/scripts/new'
+      path: '/scripts/new'
+      fullPath: '/scripts/new'
+      preLoaderRoute: typeof ScriptsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sources/$sourceId': {
       id: '/sources/$sourceId'
       path: '/sources/$sourceId'
@@ -300,12 +340,14 @@ const rootRouteChildren: RootRouteChildren = {
   ExampleRoute: ExampleRoute,
   InviteRoute: InviteRoute,
   OwnerRoute: OwnerRoute,
+  ReadingRoute: ReadingRoute,
   SaveRoute: SaveRoute,
   SettingsRoute: SettingsRoute,
   SubscribeRoute: SubscribeRoute,
   LabsPageRoute: LabsPageRoute,
   RCodeRoute: RCodeRoute,
   ScriptsScriptIdRoute: ScriptsScriptIdRoute,
+  ScriptsNewRoute: ScriptsNewRoute,
   SourcesSourceIdRoute: SourcesSourceIdRoute,
   LabsIndexRoute: LabsIndexRoute,
   ScriptsIndexRoute: ScriptsIndexRoute,

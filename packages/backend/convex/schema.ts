@@ -206,6 +206,8 @@ export default defineSchema({
 				run: v.number(),
 				/** The script's revision when it started. */
 				revision: v.number(),
+				/** The text it read. Absent on checks from before this was kept. */
+				version: v.optional(v.id("scriptVersions")),
 				state: v.union(
 					v.literal("spotting"),
 					v.literal("spotted"),

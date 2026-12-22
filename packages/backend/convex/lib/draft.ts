@@ -364,9 +364,17 @@ function align(a: readonly string[], b: readonly string[]): [number, number][] {
 
 /** How much has to be the same before two passages are the same quote. */
 const ALIKE = 0.65;
+/** The same, in a passage already known to be about what is quoted. */
+export const ALIKE_IN_EVIDENCE = 0.5;
+
+const PAUSE = /[,;:.!?…—–]/;
 
 /** The passage a wrong quotation most likely came from, or null. */
-export function nearest(text: string, said: string): Span | null {
+export function nearest(
+	text: string,
+	said: string,
+	alike = ALIKE,
+): Span | null {
 	const wanted = wordsAt(said);
 	const page = wordsAt(text);
 	const size = wanted.length;
@@ -407,10 +415,21 @@ export function nearest(text: string, said: string): Span | null {
 	if (!first || !last || telling.length < 2) return null;
 	// Words that differ at either end are part of the passage too.
 	const start = near[Math.max(0, first[1] - first[0])];
-	const end = near[Math.min(near.length - 1, last[1] + (size - 1 - last[0]))];
+	let ending = Math.min(near.length - 1, last[1] + (size - 1 - last[0]));
+	// But not what follows a comma or a full stop the quotation doesn't have.
+	const matched = near[last[1]]?.end ?? 0;
+	if (!PAUSE.test(said.slice(wanted[last[0]]?.end, wanted.at(-1)?.end))) {
+		while (
+			ending > last[1] &&
+			PAUSE.test(text.slice(matched, near[ending]?.start))
+		) {
+			ending--;
+		}
+	}
+	const end = near[ending];
 	if (!start || !end) return null;
 	const long = (last[1] - first[1] + 1) / size;
-	if (pairs.length / size < ALIKE || long > 1 / ALIKE) return null;
+	if (pairs.length / size < alike || long > 1 / alike) return null;
 	return end.end - start.start > MAX_QUOTE
 		? null
 		: { start: start.start, end: end.end };

@@ -136,7 +136,7 @@ export const LOOKS: Record<
 	},
 };
 
-const ROLES = {
+export const ROLES = {
 	supports: "Backs it",
 	limits: "Changes how to read it",
 	contradicts: "Goes against it",
@@ -200,7 +200,10 @@ export function ClaimRow({
 			{shown && (
 				<div className="flex flex-col gap-5 pt-1 pb-7">
 					{standing === "failed" ? (
-						<Retry claim={claim} />
+						<>
+							<p>{claim.plain ?? claim.text}</p>
+							<Retry claim={claim} />
+						</>
 					) : (
 						<Finding placed={placed} decide={decide} />
 					)}
@@ -225,14 +228,13 @@ function step({ status, sites = [], pages = 0 }: Claim): string {
 	return status === "reading" ? `Reading ${whose}` : `Comparing with ${whose}`;
 }
 
-function Retry({ claim }: { claim: Claim }) {
+export function Retry({ claim }: { claim: Claim }) {
 	const [busy, setBusy] = useState(false);
 	// Already counted, so it needs no plan.
 	const offline = useOffline();
 	const retry = useMutation(api.checks.retry);
 	return (
 		<>
-			<p>{claim.plain ?? claim.text}</p>
 			<p className="text-kumo-subtle">
 				The pages or the check didn’t answer. The rest of your draft isn’t
 				affected.
@@ -255,7 +257,7 @@ function Retry({ claim }: { claim: Claim }) {
 }
 
 /** What to do about a line when there is no fix the sources would back. */
-const NEXT: Partial<Record<Standing, string>> = {
+export const NEXT: Partial<Record<Standing, string>> = {
 	contradicted:
 		"We don’t have a safe rewrite for this one. Correct the line, or cut it.",
 	needs_context:
@@ -273,7 +275,6 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 	const fix = open ? fixFor(placed) : undefined;
 	// A new link changes nothing a reader sees, so there is nothing to compare.
 	const rewrite = fix && fix.kind !== "link" ? fix.to : undefined;
-	const empty = open ? emptyLinks(facts, line) : [];
 	return (
 		<>
 			{rewrite ? (
@@ -283,21 +284,7 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 			) : (
 				<p className={open ? "text-kumo-subtle" : ""}>{plainText(line)}</p>
 			)}
-			{empty.map(({ url, says }) => (
-				<p key={url}>
-					<a
-						href={url}
-						target="_blank"
-						rel="noreferrer"
-						className="text-kumo-link hover:underline"
-					>
-						{host(url)}
-					</a>{" "}
-					{says === "contradicts"
-						? "says something else."
-						: "doesn’t say this anywhere on the page."}
-				</p>
-			))}
+			{open && <EmptyLinks placed={placed} />}
 			{open && !fix && (
 				<p className="text-xl leading-snug font-medium tracking-tight text-pretty">
 					{NEXT[standing]}
@@ -327,6 +314,36 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 				</>
 			)}
 			{claim.reason && <p className="text-pretty">{claim.reason}</p>}
+			<LinkNotes placed={placed} />
+			<Evidence placed={placed} />
+		</>
+	);
+}
+
+/** Links in the line to pages that don't say it. */
+export function EmptyLinks({ placed }: { placed: PlacedClaim }) {
+	return emptyLinks(placed.facts, placed.line).map(({ url, says }) => (
+		<p key={url}>
+			<a
+				href={url}
+				target="_blank"
+				rel="noreferrer"
+				className="text-kumo-link hover:underline"
+			>
+				{host(url)}
+			</a>{" "}
+			{says === "contradicts"
+				? "says something else."
+				: "doesn’t say this anywhere on the page."}
+		</p>
+	));
+}
+
+/** What we couldn't open or make out, and where to look next. */
+export function LinkNotes({ placed }: { placed: PlacedClaim }) {
+	const { claim, standing } = placed;
+	return (
+		<>
 			{claim.links
 				.filter(({ says }) => says === "unread")
 				.map(({ url }) => (
@@ -348,7 +365,7 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 						We couldn’t tell whether your link to {host(url)} says this.
 					</p>
 				))}
-			{open && standing === "no_source" && (
+			{standing === "no_source" && (
 				<a
 					href={`https://www.google.com/search?q=${encodeURIComponent(claim.plain ?? claim.text)}`}
 					target="_blank"
@@ -358,7 +375,6 @@ function Finding({ placed, decide }: { placed: PlacedClaim; decide: Decide }) {
 					Search Google for this line <ArrowSquareOutIcon />
 				</a>
 			)}
-			<Evidence placed={placed} />
 		</>
 	);
 }
@@ -399,7 +415,7 @@ function Unread({ url, children }: { url: string; children: ReactNode }) {
 	);
 }
 
-const PRESS: Record<Fix["kind"], string> = {
+export const PRESS: Record<Fix["kind"], string> = {
 	words: "Use the exact words",
 	link: "Link to a page that says it",
 	wording: "Use this wording",
@@ -414,19 +430,17 @@ function Choices({
 	fix: Fix | undefined;
 	decide: Decide;
 }) {
-	const { claim, facts, line, standing } = placed;
-	const [doing, setDoing] = useState<"editing" | "adding" | null>(null);
-	if (doing === "editing") {
+	const { facts, standing } = placed;
+	const [doing, setDoing] = useState<Doing | null>(null);
+	if (doing) {
 		return (
-			<LineEditor
-				line={line}
-				save={(words) => decide.reword(placed, words)}
+			<LineForm
+				doing={doing}
+				placed={placed}
+				decide={decide}
 				close={() => setDoing(null)}
 			/>
 		);
-	}
-	if (doing === "adding") {
-		return <AddSource claim={claim} line={line} close={() => setDoing(null)} />;
 	}
 	const better = facts.evidence.find((e) => e.role === "supports" && e.url);
 	const unsourced = standing === "no_source" || standing === "unquoted";
@@ -453,6 +467,32 @@ function Choices({
 				{unsourced ? "It’s our own, keep it" : "Keep it as is"}
 			</Button>
 		</div>
+	);
+}
+
+export type Doing = "editing" | "adding";
+
+/** What takes the place of the buttons once one of them needs more. */
+export function LineForm({
+	doing,
+	placed,
+	decide,
+	close,
+}: {
+	doing: Doing;
+	placed: PlacedClaim;
+	decide: Decide;
+	close: () => void;
+}) {
+	const { claim, line } = placed;
+	return doing === "editing" ? (
+		<LineEditor
+			line={line}
+			save={(words) => decide.reword(placed, words)}
+			close={close}
+		/>
+	) : (
+		<AddSource claim={claim} line={line} close={close} />
 	);
 }
 
@@ -566,7 +606,11 @@ function LineEditor({
 					event.currentTarget.setSelectionRange(length, length);
 				}}
 				onKeyDown={(event) => {
-					if (event.key === "Escape") close();
+					if (event.key === "Escape") {
+						// Only the editor closes, not what it is in.
+						event.preventDefault();
+						close();
+					}
 					if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
 						event.currentTarget.form?.requestSubmit();
 					}
