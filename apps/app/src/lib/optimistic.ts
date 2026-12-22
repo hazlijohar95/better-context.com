@@ -57,6 +57,21 @@ export const useKeepQuote = () =>
 		editQuote(store, quoteId, (quote) => ({ ...quote, kept: true })),
 	);
 
+export const useKeepLine = () =>
+	useMutation(api.checks.keep).withOptimisticUpdate(
+		(store, { claimId, kept }) => {
+			for (const { args, value } of store.getAllQueries(api.scripts.claims)) {
+				store.setQuery(
+					api.scripts.claims,
+					args,
+					value?.map((claim) =>
+						claim._id === claimId ? { ...claim, kept } : claim,
+					),
+				);
+			}
+		},
+	);
+
 export const useSetCaveat = () =>
 	useMutation(api.quotes.setCaveat).withOptimisticUpdate(
 		(store, { quoteId, text: raw }) => {

@@ -39,25 +39,30 @@ export function Page({ children }: { children: ReactNode }) {
 
 /**
  * Work on the left, what we know about it on the right. Each side scrolls on
- * its own. Without room for both, they stack and scroll together.
+ * its own. Without room for both, they stack and scroll together, or only the
+ * side in `shown` is there.
  */
 export function Split({
 	children,
 	panel,
+	shown,
 }: {
 	children: ReactNode;
 	panel: ReactNode;
+	shown?: "work" | "panel";
 }) {
 	return (
 		<div className="flex min-h-0 flex-1 flex-col overflow-y-auto @4xl:flex-row @4xl:overflow-hidden">
 			<div
 				data-pane
-				className="@4xl:min-w-0 @4xl:flex-1 @4xl:overflow-y-auto"
+				className={`@4xl:min-w-0 @4xl:flex-1 @4xl:overflow-y-auto ${shown === "panel" ? "hidden @4xl:block" : ""}`}
 				data-scroll-restoration-id="work"
 			>
 				{children}
 			</div>
-			{panel}
+			<div className={shown === "work" ? "hidden @4xl:contents" : "contents"}>
+				{panel}
+			</div>
 		</div>
 	);
 }
@@ -65,21 +70,26 @@ export function Split({
 export function Panel({
 	title,
 	status,
+	roomy = false,
 	children,
 }: {
 	title: string;
 	status?: ReactNode;
+	/** Wider, and with a heading of its own instead of the strip. */
+	roomy?: boolean;
 	children: ReactNode;
 }) {
 	return (
 		<section
 			aria-label={title}
-			className="flex flex-col border-t border-kumo-hairline bg-kumo-base @4xl:min-h-0 @4xl:w-96 @4xl:shrink-0 @4xl:border-t-0 @4xl:border-l @6xl:w-[26rem]"
+			className={`flex flex-col border-kumo-hairline bg-kumo-base @4xl:min-h-0 @4xl:shrink-0 @4xl:border-l ${roomy ? "@4xl:w-[25rem] @6xl:w-[30rem]" : "border-t @4xl:w-96 @4xl:border-t-0 @6xl:w-[26rem]"}`}
 		>
-			<header className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-kumo-hairline px-4 text-sm">
-				<h2 className="font-medium">{title}</h2>
-				{status}
-			</header>
+			{!roomy && (
+				<header className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-kumo-hairline px-4 text-sm">
+					<h2 className="font-medium">{title}</h2>
+					{status}
+				</header>
+			)}
 			<div
 				data-pane
 				className="relative @4xl:min-h-0 @4xl:flex-1 @4xl:overflow-y-auto"

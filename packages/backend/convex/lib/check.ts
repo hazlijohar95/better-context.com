@@ -38,6 +38,7 @@ const Spotted = z.object({
 		}),
 	),
 });
+type Spotted = z.infer<typeof Spotted>["claims"];
 
 const SPOT = `You find the factual claims in a creator's script that need a source.
 
@@ -55,37 +56,76 @@ List claims in script order, the most checkable first if there are more than ${M
 
 const DOMAIN = /^([a-z0-9-]+\.)+[a-z]{2,}$/;
 
-/** The lines of a script that need a source, in the script's own words. */
+/**
+ * The lines of a script that need a source, in the script's own words. `onFound`
+ * gets all of them so far each time there is another, so checking the first can
+ * start while the rest are still being found.
+ */
 export async function findClaims(
 	script: string,
-	model?: Model,
+	{
+		model,
+		onFound,
+	}: { model?: Model; onFound?: (claims: Claim[]) => Promise<void> } = {},
 ): Promise<{ claims: Claim[]; usage: Usage }> {
+	const inScript = claimsIn(script);
+	let known = 0;
 	const { answer, usage } = await ask({
 		schema: Spotted,
 		system: SPOT,
 		user: `<script>\n${script}\n</script>`,
 		effort: "low",
 		model,
+		onText:
+			onFound &&
+			(async (soFar) => {
+				const claims = inScript(finished(soFar));
+				if (claims.length <= known) return;
+				known = claims.length;
+				await onFound(claims);
+			}),
 	});
-	const find = locator(script);
-	const claims = answer.claims.flatMap(({ text, publisher, ...search }) => {
-		// Only lines that are really in the script count.
-		const span = find(text);
-		const [fact = "", ...others] = [search.fact, search.catch]
-			.map((query) => query.trim().slice(0, 300))
-			.filter((query) => query !== "");
-		const site = publisher?.trim().toLowerCase() ?? "";
-		const searches = [
-			...(fact && DOMAIN.test(site) ? [`site:${site} ${fact}`] : []),
-			...(fact ? [fact] : []),
-			...others,
-		];
-		return span && searches.length > 0
-			? [{ text: script.slice(span.start, span.end), queries: searches }]
-			: [];
-	});
-	return { claims: claims.slice(0, MAX_CLAIMS), usage };
+	return { claims: inScript(answer.claims), usage };
 }
+
+/** The claims that are complete in an answer that is still being written. */
+export function finished(soFar: string): Spotted {
+	const end = soFar.lastIndexOf("}");
+	if (end === -1) return [];
+	try {
+		// Closing the list after the last whole claim makes it valid JSON. If that
+		// brace was inside some text it doesn't, and the next one will.
+		const { data } = Spotted.safeParse(
+			JSON.parse(`${soFar.slice(0, end + 1)}]}`),
+		);
+		return data?.claims ?? [];
+	} catch {
+		return [];
+	}
+}
+
+const claimsIn = (script: string) => {
+	const find = locator(script);
+	return (spotted: Spotted): Claim[] => {
+		const claims = spotted.flatMap(({ text, publisher, ...search }) => {
+			// Only lines that are really in the script count.
+			const span = find(text);
+			const [fact = "", ...others] = [search.fact, search.catch]
+				.map((query) => query.trim().slice(0, 300))
+				.filter((query) => query !== "");
+			const site = publisher?.trim().toLowerCase() ?? "";
+			const searches = [
+				...(fact && DOMAIN.test(site) ? [`site:${site} ${fact}`] : []),
+				...(fact ? [fact] : []),
+				...others,
+			];
+			return span && searches.length > 0
+				? [{ text: script.slice(span.start, span.end), queries: searches }]
+				: [];
+		});
+		return claims.slice(0, MAX_CLAIMS);
+	};
+};
 
 // Finding and reading pages
 

@@ -15,9 +15,9 @@ const COLORS = {
 	back: "#111113",
 	grid: "rgba(255,255,255,0.05)",
 	muted: "#a1a1a6",
-	light: "#f7f3e8",
+	light: "#ffffff",
 	ink: "#111113",
-	marker: "#ffe232",
+	marker: "#cfe4fd",
 };
 
 type Context = CanvasRenderingContext2D;
@@ -78,13 +78,21 @@ function drawScene(ctx: Context, scene: Scene, time: number) {
 	const caveat = scene.kind === "caveat";
 	const text = caveat ? scene.text : `“${scene.text}”`;
 
-	const about = fit(ctx, scene.about, `600 {}px ${SANS}`, width, 160, 40, 28);
+	const about = fitText(
+		ctx,
+		scene.about,
+		`600 {}px ${SANS}`,
+		width,
+		160,
+		40,
+		28,
+	);
 	const figure =
 		scene.figure === undefined
 			? null
-			: fit(ctx, scene.figure, `700 {}px ${SANS}`, width, 260, 230, 90);
+			: fitText(ctx, scene.figure, `700 {}px ${SANS}`, width, 260, 230, 90);
 	const room = 1300 - about.height - (figure ? figure.height + 40 : 0);
-	const words = fit(
+	const words = fitText(
 		ctx,
 		text,
 		`${caveat ? 600 : 400} {}px ${caveat ? SANS : SERIF}`,
@@ -128,7 +136,7 @@ function highlight(
 	const widths = words.lines.map((line) => ctx.measureText(line).width);
 	const all = widths.reduce((sum, width) => sum + width, 0);
 	let left = all * ease(clamp((time - 0.6) / 1.4));
-	ctx.fillStyle = "rgba(255,226,50,0.75)";
+	ctx.fillStyle = COLORS.marker;
 	for (const [index, width] of widths.entries()) {
 		if (left <= 0) break;
 		const top = y + index * words.leading + words.leading * 0.12;
@@ -140,7 +148,7 @@ function highlight(
 /** Text broken into lines at a size that fits. */
 type Set = { lines: string[]; font: string; leading: number; height: number };
 
-function fit(
+function fitText(
 	ctx: Context,
 	text: string,
 	font: string,

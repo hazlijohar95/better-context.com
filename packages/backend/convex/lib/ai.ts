@@ -28,6 +28,11 @@ type Question<Schema extends z.ZodType> = {
 	system: string;
 	user: string;
 	effort: Effort;
+	/**
+	 * Gets the answer's JSON as far as it has come, each time there is more.
+	 * Unfinished and unchecked, and only from Claude: the others answer at once.
+	 */
+	onText?: ((soFar: string) => Promise<void>) | undefined;
 };
 
 /** What an answer took, in tokens. `model` is the one that really answered. */
@@ -63,7 +68,7 @@ export async function ask<Schema extends z.ZodType>({
 
 async function askAnthropic<Schema extends z.ZodType>(
 	model: Model,
-	{ schema, system, user, effort }: Question<Schema>,
+	{ schema, system, user, effort, onText }: Question<Schema>,
 ): Promise<Answer<Schema>> {
 	const workspace = env.ANTHROPIC_WORKSPACE_ID;
 	const client = new Anthropic({
@@ -72,7 +77,7 @@ async function askAnthropic<Schema extends z.ZodType>(
 			? { defaultHeaders: { "anthropic-workspace-id": workspace } }
 			: {}),
 	});
-	const response = await client.beta.messages.parse({
+	const stream = client.beta.messages.stream({
 		model,
 		max_tokens: MAX_TOKENS,
 		// If a safety classifier declines the request, another model answers it.
@@ -82,6 +87,18 @@ async function askAnthropic<Schema extends z.ZodType>(
 		messages: [{ role: "user", content: user }],
 		output_config: { effort, format: betaZodOutputFormat(schema) },
 	});
+	if (onText) {
+		let text = "";
+		for await (const event of stream) {
+			// Another model that takes over starts its answer again.
+			if (event.type === "content_block_start") text = "";
+			if (event.type !== "content_block_delta") continue;
+			if (event.delta.type !== "text_delta") continue;
+			text += event.delta.text;
+			await onText(text);
+		}
+	}
+	const response = await stream.finalMessage();
 	return {
 		parsed: response.stop_reason === "end_turn" ? response.parsed_output : null,
 		stop: response.stop_reason,
