@@ -1,5 +1,6 @@
+import { isObject } from "@better-context/backend/lib/labs/answer";
 import type { Json, JsonObject } from "@better-context/backend/lib/labs/spec";
-import { isObject, label } from "./draft";
+import { label } from "./draft";
 
 // How to show an answer. It goes by what the answer looks like and not by where
 // it came from, so new endpoints and fields need nothing here.
@@ -247,21 +248,9 @@ export function readable({
 	);
 }
 
-/** The list in an answer, by the name it has there. */
-export function listIn(value: JsonObject): [string, Json[]] | null {
-	for (const name of ["data", "results", "urls", "codes"]) {
-		const part = value[name];
-		if (Array.isArray(part)) return [name, part];
-	}
-	return null;
-}
-
-/** An answer with the one after it, as if they had come together. */
-export function joined(before: Json, after: Json): Json {
-	if (!isObject(before) || !isObject(after)) return after;
-	const [name, items] = listIn(before) ?? [];
-	const more = name === undefined ? undefined : after[name];
-	return name !== undefined && items && Array.isArray(more)
-		? { ...after, [name]: [...items, ...more] }
-		: after;
+/** The text a page or a file was turned into. */
+export function textIn(answer: Json): string | null {
+	const markdown = at(answer, "markdown");
+	const text = isObject(markdown) ? markdown.data : markdown;
+	return typeof text === "string" && text !== "" ? text : null;
 }

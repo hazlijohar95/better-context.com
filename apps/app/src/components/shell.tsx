@@ -29,6 +29,7 @@ import { forwardRef, type ReactNode, useEffect } from "react";
 import { type Access, useClaimsLeft, useStripe } from "../lib/access";
 import { useOffline } from "../lib/connection";
 import { ClaimsLeft } from "./claims-left";
+import { Jump } from "./jump";
 
 /** Lets Kumo's links go through the router instead of reloading the page. */
 const RouterLink = forwardRef<HTMLAnchorElement, LinkComponentProps>(
@@ -82,6 +83,9 @@ function Places() {
 				<span className="px-2 font-semibold">Better Context</span>
 			</Sidebar.Header>
 			<Sidebar.Content>
+				<div className="px-2 pb-1">
+					<Jump />
+				</div>
 				<Sidebar.Group>
 					<Sidebar.Menu>
 						<Sidebar.MenuButton

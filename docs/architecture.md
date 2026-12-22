@@ -123,6 +123,9 @@ The app is a tool people work in for hours, not a page they read once, so it sha
 copy with the marketing site. Everything is Kumo's, at Kumo's sizes.
 
 - **Places stay put.** The sidebar holds recent drafts and the Library. Every screen starts with a `TopBar`.
+  ⌘K (`jump.tsx`) goes to any place, draft or tool. A new place belongs in its list too.
+- **Light or dark** is kept in the browser (`lib/theme.ts`) and set before the first paint. Colours are
+  Kumo's tokens, which change with it. Anything else, such as a canvas, needs a colour for each.
 - **Lists are tables** (`DataTable`), one line per thing.
 - **Work and evidence sit side by side** (`Split`): the draft and its claims, the page and its quotes. Each
   side scrolls on its own, and they stack when there isn't room for both.
@@ -223,12 +226,24 @@ openapi.json ──labs-spec.ts──> endpoints.gen.ts ──> the form ──>
   refused (`OURS`), and an answer has their credits in it instead of ours.
 - **Requests and results travel as text**, because Convex has rules for field names that JSON Schemas and
   web pages don't follow. A result too large to return waits in storage for an hour.
+- **Some pages share an endpoint** (`made.ts`). Each asks for a link and one thing about it, such as the
+  comments on a video, and has a `form` of its own in place of all the endpoint takes. They all scrape with
+  one of Context.dev's parsers. Their parsers are chosen by hand, so `labs:sync` doesn't bring new ones.
+- **An answer stays for 30 days** (`labRuns.ts`), unless its owner turned that off. It is a file with a row
+  that points at it, and they go together. `lib/labs/history.ts` decides what is kept: only what cost
+  something, and never cookies or passwords. Every file in storage without a row goes within a day.
+- **Labs leads to the Library, not around it.** "Save to Library" reads the page again, because a quote is a
+  position in our own copy. `saves` in `pages.ts` says what a page's results can save.
+- **The fields to bring back** are a list of names (`describe.tsx`). Each one may be empty, because a field
+  that has to be there gets a guess. JSON that says more than a list can stays JSON.
 - **The form holds what was typed** (`lib/labs/draft.ts`) and `build` turns it into the request. `draftOf`
   goes the other way, for links between pages and for JSON edited by hand.
 - **A result is shown by what it looks like** (`lib/labs/read.ts`): pictures, amounts over time, a table, or
   a card for each thing. A new endpoint needs no code for that. `columns` in `pages.ts` picks a table's.
 - **Answers outlive the screen** (`lib/labs/visits.ts`), because they were paid for. Going back shows them
-  again, also when one arrived in the meantime. Free lists are asked for again each time.
+  again, also when one arrived in the meantime. After a reload, `?run=` opens it from their history. Free
+  lists are asked for again each time.
+- **A spreadsheet never runs an answer.** `csv.ts` puts a quote mark before a cell that starts like a formula.
 - **A page's HTML never runs.** The preview is an `iframe` with an empty `sandbox`, and Markdown goes through
   micromark, which escapes tags.
 - **Pages about one thing** (`from` in `pages.ts`) open from the list it is in, and Labs doesn't list them.

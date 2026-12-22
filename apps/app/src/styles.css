@@ -162,6 +162,12 @@
 	--color-kumo-danger: oklch(50.5% 0.213 27.518);
 }
 
+/* Kumo's dark placeholder is under 4.5:1, and the marker goes under light text. */
+[data-mode="dark"] {
+	--text-color-kumo-placeholder: var(--text-color-kumo-subtle);
+	--color-marker: #1d4274;
+}
+
 /* A finger needs 44px. A mouse doesn't, and gets the denser lists. */
 @media (pointer: coarse) {
 	:is(a, button)[data-kumo-component],

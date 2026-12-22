@@ -113,8 +113,12 @@ function Privacy() {
 					</p>
 					<p>
 						Labs is separate. What you type or upload there goes to Context.dev,
-						which answers it. We don’t save it with your account, but we can see
-						the requests in our log there.
+						which answers it. We keep what you asked and the answer with your
+						account for 30 days, so you can open it again. In Settings you can
+						turn that off, or clear it at any time. Uploaded files, and any
+						cookies, passwords or steps on a page you add to a request, aren’t
+						kept with it. We can also see the requests in our log at
+						Context.dev.
 					</p>
 				</Section>
 
@@ -135,7 +139,8 @@ function Privacy() {
 						We keep your account and what you saved until you delete it, and the
 						events for as long as the account. Something you remove in the app
 						is deleted for good after 30 days, except a quote or page that one
-						of your drafts still uses as a source. Deleting your account, in
+						of your drafts still uses as a source. Answers from Labs go after 30
+						days, and a day after you remove one. Deleting your account, in
 						Settings, deletes all of it straight away, except for referral and
 						payment records. We keep those for as long as the law requires. For
 						a referral they include a scrambled form of your email address, so
@@ -147,8 +152,9 @@ function Privacy() {
 
 				<Section title="Your choices">
 					<p>
-						You can ask for a copy of your data, correct it, delete it, or
-						delete your account at any time. Email{" "}
+						In Settings you can download your drafts and your Library, or delete
+						your account. You can also ask us for a copy of your data, or to
+						correct or delete it, at any time. Email{" "}
 						<a
 							href={`mailto:${CONTACT_EMAIL}`}
 							className="text-(--color-link) underline underline-offset-2"
