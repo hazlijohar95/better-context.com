@@ -12,7 +12,7 @@ const STEPS = [
 	{ title: "Spot.", tail: "Claims, not opinions." },
 	{ title: "Source.", tail: "The original page. The exact words." },
 	{ title: "Flag.", tail: "Two true numbers. One misleading sentence." },
-	{ title: "Fix.", tail: "Better wording, with receipts." },
+	{ title: "Fix.", tail: "Better wording, fully cited." },
 ] as const;
 
 const LAST = STEPS.length - 1;

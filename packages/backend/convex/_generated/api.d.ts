@@ -11,6 +11,7 @@
 import type * as health from "../health.js";
 import type * as lib_ai from "../lib/ai.js";
 import type * as providers from "../providers.js";
+import type * as waitlist from "../waitlist.js";
 
 import type {
   ApiFromModules,
@@ -22,6 +23,7 @@ declare const fullApi: ApiFromModules<{
   health: typeof health;
   "lib/ai": typeof lib_ai;
   providers: typeof providers;
+  waitlist: typeof waitlist;
 }>;
 
 /**

@@ -12,18 +12,18 @@ export const Route = createRootRoute({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
-			{ title: "better-context.com: fact-check your script" },
+			{ title: "Better Context: save what you read, source included" },
 			{
 				name: "description",
 				content:
-					"Fact-check your video script before you post. See the original source behind every claim and put the evidence on screen.",
+					"Save what you read with its source, its date and its exact words. Then write, post and film from it. Join the waitlist.",
 			},
 			{ name: "theme-color", content: "#ffffff" },
 			{ property: "og:title", content: "better-context.com" },
 			{
 				property: "og:description",
 				content:
-					"Paste your script. See what holds up. Put the evidence on screen.",
+					"Save what you read, source included. Then write, post and film from it.",
 			},
 			{ property: "og:type", content: "website" },
 		],

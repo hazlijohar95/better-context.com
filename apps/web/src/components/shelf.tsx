@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { objectById, type ProductObject } from "#/content/objects";
 import { Reveal } from "./reveal";
 
-// An apple.com/store shelf: "Bold. Grey continuation." title, one tall
-// coloured feature card, then white product cards with an eyebrow, a name,
-// a detail line and a round chevron. Cards 400 / 313 x 500, 28px radius,
-// 20px gap, paged with the two round buttons under the right edge.
+// apple.com/store shelves: "Bold. Grey continuation." title, then coloured
+// feature cards (400 x 500) or white product cards (313 x 500) with an eyebrow,
+// a name, a detail line and a round chevron. 28px radius, 20px gap, paged with
+// the two round buttons under the right edge.
 const ITEMS: readonly {
 	id: ProductObject["id"];
 	eyebrow: string;
@@ -14,37 +20,167 @@ const ITEMS: readonly {
 }[] = [
 	{
 		id: "claim",
-		eyebrow: "Spot",
-		title: "Claims, not opinions.",
-		detail: "Hooks and asides are left alone.",
+		eyebrow: "Quote",
+		title: "The exact words.",
+		detail: "Nothing paraphrased.",
 	},
 	{
 		id: "sources",
 		eyebrow: "Source",
 		title: "The original page.",
-		detail: "The exact words, matched.",
+		detail: "One tap back to it.",
 	},
 	{
 		id: "date",
 		eyebrow: "Date",
 		title: "Published or effective.",
-		detail: "Every figure carries its date.",
+		detail: "Every quote carries its date.",
 	},
 	{
 		id: "caveat",
-		eyebrow: "Flag",
-		title: "Needs context.",
-		detail: "The caveat stays with the claim.",
+		eyebrow: "Caveat",
+		title: "What to be careful of.",
+		detail: "It stays with the quote.",
 	},
 	{
 		id: "clip",
 		eyebrow: "Clip",
-		title: "B‑roll with receipts.",
+		title: "Ready to film.",
 		detail: "9:16 MP4 + sources .md",
 	},
 ];
 
-export function Shelf() {
+// Feature cards, after the Store's holiday page: one flat colour over a darker
+// block, one oversized object, a title and a few words. The render is the
+// whole card, so its colour and crop never drift from the background.
+const FEATURES: readonly {
+	art: "save" | "quote" | "write" | "say" | "current";
+	href: string;
+	title: string;
+	detail: string;
+	ink: string;
+}[] = [
+	{
+		art: "save",
+		href: "#demo",
+		title: "Save it.",
+		detail: "The words, and where they came from.",
+		ink: "text-[#4d0f25]",
+	},
+	{
+		art: "quote",
+		href: "#built",
+		title: "Quote it.",
+		detail: "Word for word.",
+		ink: "text-[#0b2747]",
+	},
+	{
+		art: "write",
+		href: "#demo",
+		title: "Write it.",
+		detail: "With your sources beside you.",
+		ink: "text-[#261650]",
+	},
+	{
+		art: "say",
+		href: "#clips",
+		title: "Say it.",
+		detail: "And put the source on screen.",
+		ink: "text-[#0f3320]",
+	},
+	{
+		art: "current",
+		href: "#built",
+		title: "Keep it current.",
+		detail: "Know when a page changes.",
+		ink: "text-[#4a1a08]",
+	},
+];
+
+/** The five things you do with a saved source, one colour each. */
+export function Essentials() {
+	return (
+		<Shelf
+			id="essentials"
+			title="The essentials."
+			tail="From reading to posting."
+		>
+			{FEATURES.map((item) => (
+				<li key={item.art} className="shrink-0 snap-start">
+					<a
+						href={item.href}
+						className={`shelf-card relative block h-[500px] w-[min(400px,82vw)] overflow-hidden ${item.ink}`}
+					>
+						<img
+							src={`/images/cards/${item.art}.webp`}
+							alt=""
+							width={1000}
+							height={1250}
+							loading="lazy"
+							decoding="async"
+							className="absolute inset-0 size-full object-cover object-bottom"
+						/>
+						<div className="relative px-7 pt-8">
+							<h3 className="text-lede font-semibold">{item.title}</h3>
+							<p className="mt-1 text-body">{item.detail}</p>
+						</div>
+						<Chevron />
+					</a>
+				</li>
+			))}
+		</Shelf>
+	);
+}
+
+/** What a saved source carries: one studio object per part. */
+export function Parts() {
+	return (
+		<Shelf title="What you keep." tail="Every part of the source.">
+			{ITEMS.map((item) => {
+				const object = objectById(item.id);
+				return (
+					<li key={item.id} className="shrink-0 snap-start">
+						<a
+							href={object.href}
+							className="shelf-card relative flex h-[500px] w-[min(313px,72vw)] flex-col"
+						>
+							<img
+								src={object.image}
+								alt=""
+								width={768}
+								height={768}
+								loading="lazy"
+								className="render mx-auto mt-6 size-[260px] object-contain"
+							/>
+							<div className="mt-auto px-7 pb-8">
+								<p className="text-fine font-semibold text-eyebrow">
+									{item.eyebrow}
+								</p>
+								<h3 className="mt-1 text-body font-semibold">{item.title}</h3>
+								<p className="mt-5 max-w-[80%] text-caption text-ink">
+									{item.detail}
+								</p>
+							</div>
+							<Chevron />
+						</a>
+					</li>
+				);
+			})}
+		</Shelf>
+	);
+}
+
+function Shelf({
+	id,
+	title,
+	tail,
+	children,
+}: {
+	id?: string;
+	title: string;
+	tail: string;
+	children: ReactNode;
+}) {
 	const trackRef = useRef<HTMLUListElement>(null);
 	const [edges, setEdges] = useState({ start: true, end: false });
 
@@ -77,19 +213,15 @@ export function Shelf() {
 		});
 	}, []);
 
-	const feature = objectById("script");
-
 	return (
 		<section
-			aria-label="What you get"
-			className="ribbon overflow-hidden pt-16 pb-12 md:pt-20"
+			id={id}
+			aria-label={title}
+			className="ribbon scroll-mt-11 overflow-hidden pt-16 pb-12 md:pt-20"
 		>
-			<Reveal className="mx-auto max-w-[1160px] px-6">
-				<h2 className="text-[1.5rem] leading-[1.16] font-semibold tracking-[-0.01em] md:text-lede">
-					What you get.{" "}
-					<span className="text-ink-2">
-						Everything an editor would ask for.
-					</span>
+			<Reveal className="mx-auto max-w-[1160px]">
+				<h2 className="px-6 text-[1.5rem] leading-[1.16] font-semibold tracking-[-0.01em] md:text-lede min-[1208px]:px-0">
+					{title} <span className="text-ink-2">{tail}</span>
 				</h2>
 			</Reveal>
 
@@ -97,60 +229,7 @@ export function Shelf() {
 				ref={trackRef}
 				className="shelf-track mt-6 flex snap-x snap-mandatory gap-5 overflow-x-auto pt-4 pb-10"
 			>
-				<li className="shrink-0 snap-start">
-					<a
-						href="#demo"
-						className="shelf-card relative flex h-[500px] w-[min(400px,82vw)] flex-col overflow-hidden bg-marker text-graphite"
-					>
-						<div className="px-7 pt-8">
-							<p className="text-fine font-semibold tracking-[0.02em] uppercase">
-								The check
-							</p>
-							<p className="mt-2 text-lede font-semibold tracking-[-0.01em]">
-								A verdict and a receipt for every claim.
-							</p>
-						</div>
-						<img
-							src={feature.image}
-							alt=""
-							width={768}
-							height={768}
-							loading="lazy"
-							className="render mt-auto -mb-10 w-full"
-						/>
-						<Chevron dark />
-					</a>
-				</li>
-				{ITEMS.map((item) => {
-					const object = objectById(item.id);
-					return (
-						<li key={item.id} className="shrink-0 snap-start">
-							<a
-								href={object.href}
-								className="shelf-card relative flex h-[500px] w-[min(313px,72vw)] flex-col"
-							>
-								<img
-									src={object.image}
-									alt=""
-									width={768}
-									height={768}
-									loading="lazy"
-									className="render mx-auto mt-6 size-[260px] object-contain"
-								/>
-								<div className="mt-auto px-7 pb-8">
-									<p className="text-fine font-semibold text-eyebrow">
-										{item.eyebrow}
-									</p>
-									<p className="mt-1 text-body font-semibold">{item.title}</p>
-									<p className="mt-5 max-w-[80%] text-caption text-ink">
-										{item.detail}
-									</p>
-								</div>
-								<Chevron />
-							</a>
-						</li>
-					);
-				})}
+				{children}
 			</ul>
 
 			<div className="mx-auto flex max-w-[1160px] justify-end gap-3 px-6">
@@ -165,13 +244,11 @@ export function Shelf() {
 	);
 }
 
-function Chevron({ dark = false }: { dark?: boolean }) {
+function Chevron() {
 	return (
 		<span
 			aria-hidden="true"
-			className={`absolute right-5 bottom-5 grid size-9 place-items-center rounded-full ${
-				dark ? "bg-graphite/85 text-white" : "bg-[#e8e8ed] text-ink/80"
-			}`}
+			className="absolute right-5 bottom-5 grid size-9 place-items-center rounded-full bg-[#e8e8ed] text-ink/80"
 		>
 			<svg
 				aria-hidden="true"

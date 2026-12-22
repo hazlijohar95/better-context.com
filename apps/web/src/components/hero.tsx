@@ -14,29 +14,29 @@ export function Hero() {
 		<section id="top" className="pt-11">
 			<div className="mx-auto grid max-w-[1160px] gap-8 px-6 pt-14 pb-10 md:grid-cols-[1fr_min(33%,340px)] md:items-end md:pt-20 md:pb-14">
 				<h1 className="rise text-[min(15vw,5.5rem)] leading-[1.02] font-semibold tracking-[-0.015em] md:text-[min(10vw,7.5rem)]">
-					Fact‑check
+					Better
 					<br />
-					your script.
+					context.
 				</h1>
 				<div
 					className="rise max-w-[340px] md:pb-3 md:text-right"
 					style={delay(120)}
 				>
 					<p className="text-intro font-semibold text-balance lg:text-lede">
-						Before you post.{" "}
+						Better content.{" "}
 						<span className="text-ink-2">
-							See the source behind every claim.
+							Save what you read, source included.
 						</span>
 					</p>
 					<ul className="mt-5 space-y-1.5 text-body">
 						<li>
-							<a href="#demo" className="text-link">
-								See it work
+							<a href="#join" className="text-link">
+								Join the waitlist
 							</a>
 						</li>
 						<li>
-							<a href="#clips" className="text-link">
-								Watch a clip
+							<a href="#demo" className="text-link">
+								See it work
 							</a>
 						</li>
 					</ul>
@@ -44,7 +44,7 @@ export function Hero() {
 			</div>
 
 			<nav
-				aria-label="What it checks"
+				aria-label="What it keeps"
 				className="rise border-y border-hairline/70"
 				style={delay(220)}
 			>
@@ -76,17 +76,17 @@ export function Hero() {
 					style={delay(320)}
 				>
 					<h2 className="text-tile font-semibold text-balance md:text-headline">
-						Every claim. Its original.
+						Every quote. Its source.
 					</h2>
 					<p className="mt-2 text-intro text-balance text-ink md:text-lede md:font-normal">
 						The page, the date, the exact words.
 					</p>
 					<div className="mt-6 flex justify-center gap-4">
-						<a href="#demo" className="pill pill-primary">
-							See it work
+						<a href="#join" className="pill pill-primary">
+							Join the waitlist
 						</a>
-						<a href="#built" className="pill pill-outline">
-							The checks
+						<a href="#demo" className="pill pill-outline">
+							See it work
 						</a>
 					</div>
 				</figcaption>

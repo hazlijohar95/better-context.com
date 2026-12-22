@@ -1,6 +1,7 @@
 import { Wordmark } from "./logo";
 
 const links = [
+	{ href: "#essentials", label: "Essentials" },
 	{ href: "#demo", label: "Demo" },
 	{ href: "#built", label: "Checks" },
 	{ href: "#clips", label: "Clips" },
@@ -30,10 +31,10 @@ export function SiteNav() {
 					))}
 				</ul>
 				<a
-					href="#demo"
+					href="#join"
 					className="rounded-full bg-cta px-3 py-1 text-fine whitespace-nowrap text-white transition-colors hover:bg-cta-hover"
 				>
-					See it work
+					Join the waitlist
 				</a>
 			</nav>
 		</header>

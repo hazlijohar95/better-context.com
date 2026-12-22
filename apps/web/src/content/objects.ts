@@ -13,8 +13,8 @@ export type ProductObject = {
 const image = (id: ProductObject["id"]) => `/images/objects/${id}.webp`;
 
 export const objects: readonly ProductObject[] = [
-	{ id: "script", label: "Script", href: "#demo", image: image("script") },
-	{ id: "claim", label: "Claims", href: "#demo", image: image("claim") },
+	{ id: "script", label: "Pages", href: "#demo", image: image("script") },
+	{ id: "claim", label: "Quotes", href: "#demo", image: image("claim") },
 	{ id: "sources", label: "Sources", href: "#built", image: image("sources") },
 	{ id: "date", label: "Dates", href: "#built", image: image("date") },
 	{ id: "caveat", label: "Caveats", href: "#built", image: image("caveat") },
