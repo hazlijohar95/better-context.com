@@ -1,20 +1,63 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import OpenAI from "openai";
+import { zodTextFormat } from "openai/helpers/zod";
 import type { z } from "zod";
 import { env } from "../_generated/server";
 
-const MODEL = "claude-opus-5-6";
+/** The models we can ask, and who runs each one. */
+const PROVIDERS = {
+	"claude-opus-5-6": "anthropic",
+	"gpt-6.2-sol": "openai",
+	"deepseek-v4-pro": "deepseek",
+} as const;
+
+export type Model = keyof typeof PROVIDERS;
+
+/** The privacy page names who receives scripts. Change them together. */
+const DEFAULT_MODEL: Model = "claude-opus-5-6";
+
+const MAX_TOKENS = 16_000;
+
+type Question<Schema extends z.ZodType> = {
+	schema: Schema;
+	system: string;
+	user: string;
+	/** DeepSeek has no medium and treats it as high. */
+	effort: "low" | "medium";
+};
+
+type Answer<Schema extends z.ZodType> = {
+	parsed: z.infer<Schema> | null;
+	/** Why it stopped, for the error when nothing was parsed. */
+	stop: string | null;
+	model: string;
+	input: number;
+	output: number;
+};
 
 /**
  * One question, one answer in the shape of `schema`. Throws when there is no
  * usable answer, so the job that asked is retried or reported as failed.
  */
-export async function ask<Schema extends z.ZodType>(options: {
-	schema: Schema;
-	system: string;
-	user: string;
-	effort: "low" | "medium";
-}): Promise<z.infer<Schema>> {
+export async function ask<Schema extends z.ZodType>({
+	model = DEFAULT_MODEL,
+	...question
+}: Question<Schema> & { model?: Model }): Promise<z.infer<Schema>> {
+	const provider = PROVIDERS[model];
+	const { parsed, stop, ...usage } =
+		provider === "anthropic"
+			? await askAnthropic(model, question)
+			: await askOpenAI(clientFor(provider), model, question);
+	console.log("model usage", usage);
+	if (parsed === null) throw new Error(`No usable answer: ${stop}`);
+	return parsed;
+}
+
+async function askAnthropic<Schema extends z.ZodType>(
+	model: Model,
+	{ schema, system, user, effort }: Question<Schema>,
+): Promise<Answer<Schema>> {
 	const workspace = env.ANTHROPIC_WORKSPACE_ID;
 	const client = new Anthropic({
 		apiKey: env.ANTHROPIC_API_KEY,
@@ -23,25 +66,66 @@ export async function ask<Schema extends z.ZodType>(options: {
 			: {}),
 	});
 	const response = await client.beta.messages.parse({
-		model: MODEL,
-		max_tokens: 16_000,
+		model,
+		max_tokens: MAX_TOKENS,
 		// If a safety classifier declines the request, another model answers it.
 		betas: ["server-side-fallback-2026-07-01"],
 		fallbacks: "default",
-		system: options.system,
-		messages: [{ role: "user", content: options.user }],
-		output_config: {
-			effort: options.effort,
-			format: betaZodOutputFormat(options.schema),
-		},
+		system,
+		messages: [{ role: "user", content: user }],
+		output_config: { effort, format: betaZodOutputFormat(schema) },
 	});
-	console.log("model usage", {
+	return {
+		parsed: response.stop_reason === "end_turn" ? response.parsed_output : null,
+		stop: response.stop_reason,
 		model: response.model,
 		input: response.usage.input_tokens,
 		output: response.usage.output_tokens,
+	};
+}
+
+/** DeepSeek serves the same API as OpenAI, at its own address. */
+function clientFor(provider: "openai" | "deepseek"): OpenAI {
+	return provider === "openai"
+		? new OpenAI({ apiKey: required("OPENAI_API_KEY") })
+		: new OpenAI({
+				apiKey: required("DEEPSEEK_API_KEY"),
+				baseURL: "https://api.deepseek.com",
+			});
+}
+
+function required(name: "OPENAI_API_KEY" | "DEEPSEEK_API_KEY"): string {
+	const key = env[name];
+	if (!key) throw new Error(`${name} is not set on this deployment`);
+	return key;
+}
+
+async function askOpenAI<Schema extends z.ZodType>(
+	client: OpenAI,
+	model: Model,
+	{ schema, system, user, effort }: Question<Schema>,
+): Promise<Answer<Schema>> {
+	const response = await client.responses.create({
+		model,
+		max_output_tokens: MAX_TOKENS,
+		// OpenAI otherwise keeps the request and answer for later retrieval.
+		store: false,
+		instructions: system,
+		input: user,
+		reasoning: { effort },
+		text: { format: zodTextFormat(schema, "answer") },
 	});
-	if (response.stop_reason !== "end_turn" || response.parsed_output === null) {
-		throw new Error(`No usable answer: ${response.stop_reason}`);
-	}
-	return response.parsed_output;
+	const { status, incomplete_details } = response;
+	// A refusal completes without any text.
+	const text = status === "completed" ? response.output_text.trim() : "";
+	return {
+		parsed: text === "" ? null : schema.parse(JSON.parse(text)),
+		stop:
+			status === "completed"
+				? "refused or empty"
+				: (incomplete_details?.reason ?? status ?? null),
+		model: response.model,
+		input: response.usage?.input_tokens ?? 0,
+		output: response.usage?.output_tokens ?? 0,
+	};
 }
