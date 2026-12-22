@@ -1,4 +1,9 @@
 import { api } from "@better-context/backend/api";
+import {
+	FIRST_MONTH,
+	formatPrice,
+	PRICE,
+} from "@better-context/backend/lib/commission";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Loader } from "@cloudflare/kumo/components/loader";
@@ -7,10 +12,11 @@ import {
 	useOauth,
 	useSignInWithGoogle,
 } from "@convex-dev/auth/methods/google/react";
-import { useConvexAuth } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { type ReactNode, useState } from "react";
 import { FrontDoor } from "./components/front-door";
 import { GoogleLogo } from "./google-logo";
+import { currentInvite } from "./lib/invite";
 
 /**
  * Shows the app only to signed-in people. Sign-in happens in place and returns
@@ -37,6 +43,8 @@ function SignIn() {
 	const { flowError } = useOauth();
 	const [starting, setStarting] = useState(false);
 	const [startFailed, setStartFailed] = useState(false);
+	const [code] = useState(currentInvite);
+	const invite = useQuery(api.referrals.lookup, code ? { code } : "skip");
 
 	async function start() {
 		setStarting(true);
@@ -53,9 +61,15 @@ function SignIn() {
 		? "Couldn’t reach Google sign-in. Please try again."
 		: flowError && flowErrorMessage(flowError);
 
+	// Wait for the offer rather than change the page under someone reading it.
+	if (code && invite === undefined) return <Waiting />;
 	return (
 		<FrontDoor
-			title="Every fact, back to its source."
+			title={
+				invite
+					? `${invite.name ?? "A friend"} invited you. Your first month is half price.`
+					: "Every fact, back to its source."
+			}
 			lede="Save what you read with its exact words, its source and its date. Then check your script against it."
 		>
 			{error && <Banner role="alert" variant="error" description={error} />}
@@ -69,8 +83,16 @@ function SignIn() {
 				Continue with Google
 			</Button>
 			<p className="text-sm text-kumo-subtle">
-				$18 a month. You see the price again before you pay.
+				{invite
+					? `${formatPrice(FIRST_MONTH)} for the first month, then ${formatPrice(PRICE)} a month if you haven’t subscribed before.`
+					: "$18 a month."}{" "}
+				You see the price again before you pay.
 			</p>
+			{invite === null && (
+				<p className="text-sm text-kumo-subtle">
+					The invite you opened doesn’t work any more.
+				</p>
+			)}
 		</FrontDoor>
 	);
 }

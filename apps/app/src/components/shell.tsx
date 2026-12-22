@@ -6,6 +6,7 @@ import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { useAuthActions } from "@convex-dev/auth/react";
 import {
 	GearIcon,
+	HandCoinsIcon,
 	SignOutIcon,
 	UserIcon,
 	WarningIcon,
@@ -33,6 +34,7 @@ export function Shell({ children }: { children: ReactNode }) {
 					<nav className="flex gap-1" aria-label="Main">
 						<Place to="/">Library</Place>
 						<Place to="/scripts">Scripts</Place>
+						<Place to="/invite">Invite</Place>
 					</nav>
 					<Account />
 				</div>
@@ -48,7 +50,13 @@ export function Shell({ children }: { children: ReactNode }) {
 	);
 }
 
-function Place({ to, children }: { to: "/" | "/scripts"; children: string }) {
+function Place({
+	to,
+	children,
+}: {
+	to: "/" | "/scripts" | "/invite";
+	children: string;
+}) {
 	return (
 		<Link
 			to={to}
@@ -70,7 +78,7 @@ function Account() {
 				<DropdownMenu.Trigger
 					render={
 						<Button variant="ghost" size="sm" icon={UserIcon}>
-							<span className="max-w-44 truncate">
+							<span className="max-w-44 truncate max-sm:max-w-20">
 								{user?.name ?? user?.email ?? "Account"}
 							</span>
 						</Button>
@@ -83,6 +91,14 @@ function Account() {
 					>
 						Settings and billing
 					</DropdownMenu.Item>
+					{user?.owner && (
+						<DropdownMenu.Item
+							icon={HandCoinsIcon}
+							onClick={() => navigate({ to: "/owner" })}
+						>
+							Referral payouts
+						</DropdownMenu.Item>
+					)}
 					<DropdownMenu.Item icon={SignOutIcon} onClick={() => signOut()}>
 						Sign out
 					</DropdownMenu.Item>

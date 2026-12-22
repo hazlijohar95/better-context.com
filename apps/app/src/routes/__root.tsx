@@ -16,6 +16,7 @@ import { PlanGate } from "../components/plan-gate";
 import { Shell } from "../components/shell";
 import { convex } from "../convex";
 import { toasts } from "../lib/act";
+import { useRememberInvite } from "../lib/invite";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -53,6 +54,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 
 function App() {
 	const { pathname } = useLocation();
+	useRememberInvite(pathname);
 	return (
 		<AuthGate>
 			<PlanGate>

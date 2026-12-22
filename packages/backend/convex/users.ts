@@ -57,3 +57,16 @@ export const currentId = internalQuery({
 	returns: v.union(v.id("users"), v.null()),
 	handler: (ctx) => getAuthUserId(ctx),
 });
+
+/**
+ * Lets someone see and pay referrers, or stops them. Run by hand:
+ * `convex run users:setOwner '{"userId":"…","owner":true}'`
+ */
+export const setOwner = internalMutation({
+	args: { userId: v.id("users"), owner: v.boolean() },
+	returns: v.null(),
+	handler: async (ctx, { userId, owner }) => {
+		await ctx.db.patch("users", userId, { owner: owner || undefined });
+		return null;
+	},
+});
