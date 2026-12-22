@@ -1,0 +1,23 @@
+{
+	"name": "@better-context/backend",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./api": "./convex/_generated/api.js",
+		"./dataModel": "./convex/_generated/dataModel.d.ts"
+	},
+	"scripts": {
+		"dev": "convex dev",
+		"deploy": "convex deploy",
+		"typecheck": "tsc --noEmit -p convex"
+	},
+	"dependencies": {
+		"@anthropic-ai/sdk": "1.23.0",
+		"context.dev": "3.44.1",
+		"convex": "1.52.0",
+		"openai": "7.80.0"
+	},
+	"devDependencies": {
+		"typescript": "6.0.3"
+	}
+}

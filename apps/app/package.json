@@ -1,0 +1,39 @@
+{
+	"name": "@better-context/app",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#/*": "./src/*"
+	},
+	"scripts": {
+		"dev": "vite dev --port 3101 --strictPort",
+		"build": "vite build",
+		"preview": "vite preview",
+		"typecheck": "tsc --noEmit",
+		"deploy": "cf deploy",
+		"cf-typegen": "cf workers types"
+	},
+	"dependencies": {
+		"@better-context/backend": "workspace:*",
+		"@cloudflare/kumo": "2.22.0",
+		"@phosphor-icons/react": "2.1.10",
+		"@tanstack/react-router": "1.171.0",
+		"@tanstack/react-start": "1.170.1",
+		"convex": "1.52.0",
+		"echarts": "6.1.0",
+		"react": "19.3.1",
+		"react-dom": "19.3.1",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.0.0",
+		"@tailwindcss/vite": "4.3.5",
+		"@types/react": "19.3.4",
+		"@types/react-dom": "19.3.0",
+		"@vitejs/plugin-react": "6.3.1",
+		"cf": "1.2.0",
+		"tailwindcss": "4.3.5",
+		"typescript": "6.0.3",
+		"vite": "8.4.4"
+	}
+}
