@@ -1,62 +1,120 @@
 import { api } from "@better-context/backend/api";
 import { formatDay } from "@better-context/backend/lib/cite";
+import { PRICE } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
+import { Sidebar, useSidebar } from "@cloudflare/kumo/components/sidebar";
+import { type LinkComponentProps, LinkProvider } from "@cloudflare/kumo/utils";
 import { useAuthActions } from "@convex-dev/auth/react";
 import {
+	BooksIcon,
+	FileTextIcon,
 	GearIcon,
 	SignOutIcon,
 	UserIcon,
 	WarningIcon,
 	WifiSlashIcon,
 } from "@phosphor-icons/react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useConvexConnectionState, useQuery } from "convex/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { forwardRef, type ReactNode, useEffect } from "react";
 import { type Access, useStripe } from "../lib/access";
+import { useOffline } from "../lib/connection";
+
+/** Lets Kumo's links go through the router instead of reloading the page. */
+const RouterLink = forwardRef<HTMLAnchorElement, LinkComponentProps>(
+	function RouterLink({ href, to: _, ...rest }, ref) {
+		return <Link ref={ref} to={href ?? "/"} {...rest} />;
+	},
+);
 
 export function Shell({ children }: { children: ReactNode }) {
 	return (
-		<div className="flex min-h-dvh flex-col bg-kumo-canvas">
-			<a
-				href="#main"
-				className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-kumo-base focus:p-3"
+		<LinkProvider component={RouterLink}>
+			<Sidebar.Provider
+				collapsible="offcanvas"
+				className="h-dvh min-h-0! overflow-hidden bg-kumo-base"
 			>
-				Skip to content
-			</a>
-			<header className="sticky top-0 z-20 border-b border-kumo-hairline bg-kumo-base">
-				<div className="mx-auto flex h-13 max-w-6xl items-center gap-1 px-4 sm:px-6">
-					<Link to="/" className="mr-3 text-sm font-semibold max-sm:hidden">
-						<span className="marker px-0.5">Better Context</span>
-					</Link>
-					<nav className="flex gap-1" aria-label="Main">
-						<Place to="/">Library</Place>
-						<Place to="/scripts">Scripts</Place>
-					</nav>
-					<Account />
-				</div>
-			</header>
-			<Notices />
-			<main
-				id="main"
-				className="mx-auto w-full max-w-6xl flex-1 px-4 pt-8 pb-24 sm:px-6"
-			>
-				{children}
-			</main>
-		</div>
+				<a
+					href="#main"
+					className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-kumo-base focus:p-3"
+				>
+					Skip to content
+				</a>
+				<Places />
+				<main
+					id="main"
+					tabIndex={-1}
+					className="outline-none @container flex min-w-0 flex-1 flex-col"
+				>
+					<Notices />
+					{children}
+				</main>
+			</Sidebar.Provider>
+		</LinkProvider>
 	);
 }
 
-function Place({ to, children }: { to: "/" | "/scripts"; children: string }) {
+/** How many scripts stay one click away. The rest are under Scripts. */
+const RECENT = 8;
+
+function Places() {
+	const { pathname } = useLocation();
+	const scripts = useQuery(api.scripts.list);
+	const { setOpenMobile } = useSidebar();
+
+	// On a phone the sidebar covers the page it just opened.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes
+	useEffect(() => setOpenMobile(false), [pathname]);
+
 	return (
-		<Link
-			to={to}
-			activeOptions={{ exact: to === "/" }}
-			className="rounded-md px-3 py-1.5 text-sm text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default aria-[current=page]:bg-kumo-tint aria-[current=page]:font-medium aria-[current=page]:text-kumo-default"
-		>
-			{children}
-		</Link>
+		<Sidebar aria-label="Main">
+			<Sidebar.Header className="h-12">
+				<span className="px-2 font-semibold">Better Context</span>
+			</Sidebar.Header>
+			<Sidebar.Content>
+				<Sidebar.Group>
+					<Sidebar.Menu>
+						<Sidebar.MenuButton
+							href="/"
+							icon={BooksIcon}
+							active={pathname === "/" || pathname.startsWith("/sources/")}
+						>
+							Library
+						</Sidebar.MenuButton>
+						<Sidebar.MenuButton
+							href="/scripts"
+							icon={FileTextIcon}
+							active={pathname === "/scripts"}
+						>
+							Scripts
+						</Sidebar.MenuButton>
+					</Sidebar.Menu>
+				</Sidebar.Group>
+				{scripts && scripts.length > 0 && (
+					<Sidebar.Group>
+						<Sidebar.GroupLabel>Recent scripts</Sidebar.GroupLabel>
+						<Sidebar.Menu>
+							{scripts.slice(0, RECENT).map(({ _id, title }) => (
+								<Sidebar.MenuButton
+									key={_id}
+									size="sm"
+									className="px-3"
+									href={`/scripts/${_id}`}
+									active={pathname === `/scripts/${_id}`}
+								>
+									<span className="truncate">{title}</span>
+								</Sidebar.MenuButton>
+							))}
+						</Sidebar.Menu>
+					</Sidebar.Group>
+				)}
+			</Sidebar.Content>
+			<Sidebar.Footer>
+				<Account />
+			</Sidebar.Footer>
+		</Sidebar>
 	);
 }
 
@@ -65,30 +123,32 @@ function Account() {
 	const { signOut } = useAuthActions();
 	const navigate = useNavigate();
 	return (
-		<div className="ml-auto">
-			<DropdownMenu>
-				<DropdownMenu.Trigger
-					render={
-						<Button variant="ghost" size="sm" icon={UserIcon}>
-							<span className="max-w-44 truncate">
-								{user?.name ?? user?.email ?? "Account"}
-							</span>
-						</Button>
-					}
-				/>
-				<DropdownMenu.Content>
-					<DropdownMenu.Item
-						icon={GearIcon}
-						onClick={() => navigate({ to: "/settings" })}
+		<DropdownMenu>
+			<DropdownMenu.Trigger
+				render={
+					<Button
+						variant="ghost"
+						icon={UserIcon}
+						className="w-full justify-start"
 					>
-						Settings and billing
-					</DropdownMenu.Item>
-					<DropdownMenu.Item icon={SignOutIcon} onClick={() => signOut()}>
-						Sign out
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu>
-		</div>
+						<span className="truncate">
+							{user?.name ?? user?.email ?? "Account"}
+						</span>
+					</Button>
+				}
+			/>
+			<DropdownMenu.Content>
+				<DropdownMenu.Item
+					icon={GearIcon}
+					onClick={() => navigate({ to: "/settings" })}
+				>
+					Settings and billing
+				</DropdownMenu.Item>
+				<DropdownMenu.Item icon={SignOutIcon} onClick={() => signOut()}>
+					Sign out
+				</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu>
 	);
 }
 
@@ -104,7 +164,7 @@ function Notices() {
 						variant="alert"
 						icon={<WifiSlashIcon weight="fill" />}
 						title="You’re offline"
-						description="Keep this tab open. What you do now is sent when you’re back."
+						description="You can keep reading, writing and copying. Leave this tab open and your changes are sent when you’re back."
 					/>
 				</Notice>
 			) : (
@@ -115,9 +175,7 @@ function Notices() {
 }
 
 function Notice({ children }: { children: ReactNode }) {
-	return (
-		<div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">{children}</div>
-	);
+	return <div className="px-4 py-3">{children}</div>;
 }
 
 function PlanNotice({ access }: { access: Access }) {
@@ -134,7 +192,7 @@ function PlanNotice({ access }: { access: Access }) {
 				<Banner
 					title="Your subscription has ended"
 					description="You can still read, copy and export everything. Subscribe to save and check again."
-					action={action("Subscribe, $18 a month")}
+					action={action(`Subscribe, ${PRICE}`)}
 				/>
 			</Notice>
 		);
@@ -158,26 +216,10 @@ function PlanNotice({ access }: { access: Access }) {
 				<Banner
 					variant="secondary"
 					description={`Your subscription ends on ${formatDay(access.endsAt)}.`}
-					action={action("Keep it")}
+					action={action("Keep subscription")}
 				/>
 			</Notice>
 		);
 	}
 	return null;
-}
-
-/** True once the connection has been gone long enough to matter. */
-function useOffline(): boolean {
-	const { isWebSocketConnected, hasEverConnected } = useConvexConnectionState();
-	const lost = hasEverConnected && !isWebSocketConnected;
-	const [offline, setOffline] = useState(false);
-	useEffect(() => {
-		if (!lost) {
-			setOffline(false);
-			return;
-		}
-		const timer = setTimeout(() => setOffline(true), 2_500);
-		return () => clearTimeout(timer);
-	}, [lost]);
-	return offline;
 }

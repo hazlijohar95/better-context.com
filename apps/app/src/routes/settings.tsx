@@ -1,13 +1,17 @@
 import { api } from "@better-context/backend/api";
 import { formatDay } from "@better-context/backend/lib/cite";
+import { CLAIM_DAYS, CLAIMS, PRICE } from "@better-context/backend/lib/plan";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { Input } from "@cloudflare/kumo/components/input";
+import { SkeletonLine } from "@cloudflare/kumo/components/loader";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useAction, useQuery } from "convex/react";
 import { type ReactNode, useState } from "react";
+import { PrivacyLink } from "../components/front-door";
 import { PageTitle } from "../components/page-title";
+import { Page, ScreenTitle, TopBar } from "../components/screen";
 import { type Access, useStripe } from "../lib/access";
 import { attempt } from "../lib/act";
 
@@ -17,36 +21,52 @@ function Settings() {
 	const user = useQuery(api.users.current);
 	const access = useQuery(api.billing.access);
 	return (
-		<div className="mx-auto flex max-w-2xl flex-col gap-10">
+		<>
 			<PageTitle>Settings</PageTitle>
-			<h1 className="text-xl font-semibold">Settings</h1>
-			<Section title="Subscription">
-				{access && <Plan access={access} />}
-			</Section>
-			<Section title="Account">
-				<p>
-					{user?.name}
-					{user?.email && (
-						<span className="block text-kumo-subtle">{user.email}</span>
-					)}
-				</p>
-			</Section>
-			<Section title="Delete account">
-				<p className="text-kumo-subtle">
-					Cancels your subscription now and deletes every page, quote and
-					script. This can’t be undone.
-				</p>
-				<DeleteAccount />
-			</Section>
-		</div>
+			<TopBar>
+				<ScreenTitle>Settings</ScreenTitle>
+			</TopBar>
+			<Page>
+				<div className="max-w-3xl px-6">
+					<Section title="Subscription">
+						{access ? (
+							<Plan access={access} />
+						) : (
+							<SkeletonLine className="w-48" />
+						)}
+					</Section>
+					<Section title="Account">
+						<p>
+							{user?.name}
+							{user?.email && (
+								<span className="block text-kumo-subtle">{user.email}</span>
+							)}
+						</p>
+					</Section>
+					<Section title="Privacy">
+						<p className="text-kumo-subtle">
+							Checking sends the whole script to Anthropic’s AI. Only searches
+							about its claims go to a search engine. <PrivacyLink />
+						</p>
+					</Section>
+					<Section title="Delete account">
+						<p className="text-kumo-subtle">
+							Cancels your subscription now and deletes every page, quote and
+							script. This can’t be undone.
+						</p>
+						<DeleteAccount />
+					</Section>
+				</div>
+			</Page>
+		</>
 	);
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
 	return (
-		<section className="flex flex-col items-start gap-3 border-t border-kumo-hairline pt-6">
-			<h2 className="font-semibold">{title}</h2>
-			{children}
+		<section className="grid gap-x-8 gap-y-3 border-b border-kumo-hairline py-6 last:border-b-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]">
+			<h2 className="font-medium">{title}</h2>
+			<div className="flex flex-col items-start gap-3">{children}</div>
 		</section>
 	);
 }
@@ -59,14 +79,20 @@ function Plan({ access }: { access: Access }) {
 			<p>
 				{active
 					? access.endsAt
-						? `$18 a month. Ends on ${formatDay(access.endsAt)}.`
+						? `${PRICE}. Ends on ${formatDay(access.endsAt)}.`
 						: access.paymentFailed
-							? "$18 a month. Your last payment didn’t go through."
-							: "$18 a month. Active."
+							? `${PRICE}. Your last payment didn’t go through.`
+							: `${PRICE}. Active.`
 					: "Ended. You can still read and export what you saved."}
 			</p>
+			{active && (
+				<p className="text-sm text-kumo-subtle">
+					Up to {CLAIMS} claims checked every {CLAIM_DAYS} days. If you cancel,
+					you can still read and export what you saved.
+				</p>
+			)}
 			<Button loading={opening} onClick={open}>
-				{active ? "Card, invoices and cancelling" : "Subscribe, $18 a month"}
+				{active ? "Card, invoices and cancelling" : `Subscribe, ${PRICE}`}
 			</Button>
 		</>
 	);
@@ -114,6 +140,7 @@ function DeleteAccount() {
 							type="submit"
 							variant="destructive"
 							disabled={typed !== "delete"}
+							title={typed === "delete" ? undefined : "Type “delete” first"}
 							loading={busy}
 						>
 							Delete everything

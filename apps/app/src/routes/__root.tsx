@@ -41,7 +41,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 			<head>
 				<HeadContent />
 			</head>
-			<body className="text-kumo-default antialiased">
+			<body className="text-base text-kumo-default antialiased">
 				<ConvexAuthProvider client={convex} api={api.auth}>
 					<Toasty toastManager={toasts}>{children}</Toasty>
 				</ConvexAuthProvider>

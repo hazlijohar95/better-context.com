@@ -1,8 +1,9 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { isWorking, type PlacedClaim } from "../lib/claims";
+import { glide, ownPane } from "./screen";
 
 const TYPE =
-	"px-1 text-lg leading-[1.9] whitespace-pre-wrap [overflow-wrap:break-word] font-sans tracking-normal";
+	"px-6 py-6 text-base leading-7 whitespace-pre-wrap [overflow-wrap:break-word]";
 
 /**
  * A plain textarea, so typing, undo, spellcheck and phones behave as people
@@ -27,12 +28,12 @@ export function ScriptEditor({
 }) {
 	const under = useRef<HTMLDivElement>(null);
 
-	// Bring the line into view when its card is chosen in the panel beside it.
-	// On a narrow screen the panel is below, and this would take the card away.
+	// Bring the line into view when its claim is chosen in the panel beside it.
+	// When the panel is below instead, this would take the claim away.
 	useEffect(() => {
-		if (!current || !window.matchMedia("(min-width: 64rem)").matches) return;
+		if (!current || !ownPane(under.current)) return;
 		const mark = under.current?.querySelector(`[data-claim="${current}"]`);
-		mark?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+		mark?.scrollIntoView({ block: "nearest", behavior: glide() });
 	}, [current]);
 
 	const pick = () => {
@@ -45,11 +46,11 @@ export function ScriptEditor({
 	};
 
 	return (
-		<div className="relative min-h-[50dvh]">
+		<div className="relative mx-auto min-h-[50dvh] max-w-3xl @4xl:min-h-full">
 			<div
 				ref={under}
 				aria-hidden="true"
-				className={`pointer-events-none min-h-[50dvh] text-transparent ${TYPE}`}
+				className={`pointer-events-none text-transparent ${TYPE}`}
 			>
 				{pieces(text, claims).map(({ start, end, placed }) =>
 					placed ? (
@@ -72,7 +73,7 @@ export function ScriptEditor({
 				aria-label="Script"
 				aria-describedby="script-hint"
 				placeholder="Write or paste your script"
-				className={`absolute inset-0 size-full resize-none overflow-hidden bg-transparent outline-none ${TYPE}`}
+				className={`absolute inset-0 size-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-kumo-subtle ${TYPE}`}
 				value={text}
 				readOnly={readOnly}
 				onChange={(event) => onChange(event.target.value)}

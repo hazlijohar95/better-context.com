@@ -1,22 +1,38 @@
-import { Empty } from "@cloudflare/kumo/components/empty";
+import { Button } from "@cloudflare/kumo/components/button";
 import { Link } from "@tanstack/react-router";
+import { ConvexError } from "convex/values";
 import { Component, type ReactNode } from "react";
 import { explain } from "../lib/act";
+import { TopBar } from "./screen";
 
 export function NotHere({
 	title = "That isn’t here",
 	description = "It may have been removed, or the link is wrong.",
+	reload = false,
+}: {
+	title?: string;
+	description?: string;
+	/** Offer another try, when one could help. */
+	reload?: boolean;
 }) {
 	return (
-		<Empty
-			title={title}
-			description={description}
-			contents={
-				<Link to="/" className="text-kumo-link underline">
-					Go to your Library
-				</Link>
-			}
-		/>
+		<>
+			<TopBar>{null}</TopBar>
+			<div className="flex flex-col items-center gap-1 px-4 py-16 text-center">
+				<h1 className="font-semibold">{title}</h1>
+				<p className="text-kumo-subtle">{description}</p>
+				<div className="mt-3 flex items-center gap-4">
+					{reload && (
+						<Button size="sm" onClick={() => window.location.reload()}>
+							Reload
+						</Button>
+					)}
+					<Link to="/" className="text-kumo-link underline">
+						Go to your Library
+					</Link>
+				</div>
+			</div>
+		</>
 	);
 }
 
@@ -44,6 +60,7 @@ export class PageError extends Component<
 			<NotHere
 				title="We can’t show this"
 				description={explain(this.state.error)}
+				reload={!(this.state.error instanceof ConvexError)}
 			/>
 		);
 	}

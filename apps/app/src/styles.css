@@ -3,9 +3,8 @@
 @import "tailwindcss";
 
 @theme {
-	/* Words quoted from a page are always set in serif, so they never look like
-	   ours. Same faces and marker yellow as better-context.com. */
-	--font-serif: ui-serif, "New York", Georgia, "Times New Roman", serif;
+	/* Marks words in a text: what was quoted, and the claim being looked at.
+	   Nothing else is yellow, so it always means "these words". */
 	--color-marker: #ffe232;
 }
 
@@ -13,6 +12,13 @@
 	button:not(:disabled),
 	[role="button"]:not([aria-disabled="true"]) {
 		cursor: pointer;
+	}
+	/* A press shows before anything it started does. */
+	:where(button, [role="menuitem"], [role="tab"]):not(
+			:disabled,
+			[aria-disabled="true"]
+		):active {
+		filter: brightness(0.94);
 	}
 }
 
@@ -42,21 +48,63 @@
 	.claim-needs_context {
 		text-decoration-color: var(--color-kumo-warning);
 		text-decoration-style: wavy;
-		background: color-mix(in srgb, var(--color-marker) 35%, transparent);
 	}
 	.claim-contradicted {
 		text-decoration-color: var(--color-kumo-danger);
 		text-decoration-style: wavy;
 	}
 	.claim-no_source {
-		text-decoration-color: var(--color-kumo-inactive);
+		text-decoration-color: var(--text-color-kumo-subtle);
 		text-decoration-style: dashed;
 	}
 	.claim-working {
-		text-decoration-color: var(--color-kumo-inactive);
+		text-decoration-color: var(--text-color-kumo-subtle);
 		text-decoration-style: dotted;
 	}
 	.claim-current {
 		background: color-mix(in srgb, var(--color-marker) 70%, transparent);
+	}
+}
+
+/* Outside the layers, because Kumo's sidebar and our rows turn outlines off with
+   utilities. Kumo's Button draws its own ring. */
+:is(a, button:not([data-kumo-component="Button"])):focus-visible {
+	outline: 2px solid var(--color-kumo-brand);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+/* These fill a pane that clips what sticks out. */
+:is(aside, [data-sidebar], li) > :is(a, button):focus-visible,
+[data-pane] button[aria-expanded]:focus-visible {
+	outline-offset: -2px;
+}
+
+/* Kumo's light colours for these leave text under 4.5:1. */
+[data-mode="light"] {
+	--text-color-kumo-placeholder: var(--text-color-kumo-subtle);
+	--text-color-kumo-warning: oklch(50% 0.125 57.5);
+	/* Under white button text, whose gradient starts 15% lighter than this. */
+	--color-kumo-brand: oklch(51.948% 0.2324 260);
+	--color-kumo-danger: oklch(50.5% 0.213 27.518);
+}
+
+/* A finger needs 44px. A mouse doesn't, and gets the denser lists. */
+@media (pointer: coarse) {
+	:is(a, button)[data-kumo-component],
+	[role="menuitem"],
+	main :is(input:not([type="checkbox"], [type="radio"]), td a, dd a),
+	label:has(> :is([type="checkbox"], [type="radio"])) {
+		min-height: 44px;
+	}
+	:is(a, button)[data-kumo-component] {
+		min-width: 44px;
+	}
+	/* Kumo fixes the height of the strip its tabs sit in. */
+	.kumo-tabs-list,
+	:has(> .kumo-tabs-list) {
+		height: 44px;
+	}
+	td a {
+		align-content: center;
 	}
 }

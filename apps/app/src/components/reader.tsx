@@ -1,11 +1,11 @@
 import { api } from "@better-context/backend/api";
 import type { Id } from "@better-context/backend/dataModel";
 import { formatDay } from "@better-context/backend/lib/cite";
+import { MAX_QUOTE } from "@better-context/backend/lib/input";
 import type { Span } from "@better-context/backend/lib/locate";
 import type { QuoteView } from "@better-context/backend/lib/views";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
-import { Loader } from "@cloudflare/kumo/components/loader";
 import { QuotesIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery } from "convex/react";
@@ -13,6 +13,7 @@ import type { FunctionReturnType } from "convex/server";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { NEEDS_PLAN, useCanWork } from "../lib/access";
 import { attempt } from "../lib/act";
+import { LoadingText } from "./screen";
 
 type Snapshot = FunctionReturnType<typeof api.sources.snapshot>;
 type Block = Snapshot["blocks"][number];
@@ -65,7 +66,11 @@ export function Reader({
 		[quotes, saving, snapshotId],
 	);
 
-	if (!snapshot) return <Loader aria-label="Opening the text" />;
+	if (!snapshot) {
+		return <LoadingText label="Opening the text" />;
+	}
+
+	const tooLong = picked ? picked.end - picked.start - MAX_QUOTE : 0;
 
 	const keep = async (span: Span) => {
 		const { start, end } = wholeWords(snapshot.text, span);
@@ -77,7 +82,7 @@ export function Reader({
 	};
 
 	return (
-		<div className="flex min-w-0 flex-col gap-6">
+		<div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-4 px-6 py-6">
 			{snapshotId !== newest && (
 				<Banner
 					description={`This is the copy from ${formatDay(snapshot.retrievedAt)}. The page has changed since.`}
@@ -92,9 +97,17 @@ export function Reader({
 					}
 				/>
 			)}
-			<div
+			{quotes.length === 0 && canWork && (
+				<p className="text-sm text-kumo-subtle">
+					Select any words to save them as a quote, with their source and date.
+				</p>
+			)}
+			<section
 				ref={root}
-				className="relative max-w-[68ch] font-serif text-[1.0625rem] leading-[1.7]"
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: arrow keys scroll the pane only from inside it
+				tabIndex={0}
+				aria-label="Page text"
+				className="relative text-base leading-7"
 			>
 				{snapshot.blocks.map((block) => (
 					<BlockText
@@ -106,23 +119,28 @@ export function Reader({
 				))}
 				{picked && (
 					<div
-						className="absolute z-10 -translate-x-1/2 pt-2 font-sans"
+						className="absolute z-10 -translate-x-1/2 pt-2"
 						style={{ top: picked.top, left: picked.left }}
 					>
 						<Button
+							size="sm"
 							variant="primary"
 							icon={QuotesIcon}
 							className="shadow-lg"
-							disabled={!canWork}
+							disabled={!canWork || tooLong > 0}
 							// Keep the selection while pressing.
 							onPointerDown={(event) => event.preventDefault()}
 							onClick={() => keep(picked)}
 						>
-							{canWork ? "Save quote" : NEEDS_PLAN}
+							{!canWork
+								? NEEDS_PLAN
+								: tooLong > 0
+									? `${tooLong.toLocaleString("en")} characters too long`
+									: "Save quote"}
 						</Button>
 					</div>
 				)}
-			</div>
+			</section>
 		</div>
 	);
 }
@@ -137,12 +155,12 @@ function touching(marks: readonly Mark[], block: Block): readonly Mark[] {
 }
 
 const STYLES: Record<Block["kind"], string> = {
-	heading: "mt-8 mb-3 font-sans text-lg font-semibold leading-snug",
-	paragraph: "my-4",
-	item: "my-2 ml-5 list-item list-disc",
+	heading: "mt-6 mb-2 text-lg font-semibold leading-snug",
+	paragraph: "my-3",
+	item: "my-1 ml-5 list-item list-disc",
 	quote: "my-4 border-l-2 border-kumo-line pl-4",
 	code: "my-4 overflow-x-auto rounded-md bg-kumo-tint p-3 font-mono text-sm",
-	row: "border-b border-kumo-hairline py-1.5 font-sans text-sm",
+	row: "border-b border-kumo-hairline py-1.5 text-sm",
 };
 
 /** Memoised: pages run to thousands of blocks and only marked ones change. */

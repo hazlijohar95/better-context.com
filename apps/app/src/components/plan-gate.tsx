@@ -1,4 +1,5 @@
 import { api } from "@better-context/backend/api";
+import { CLAIM_DAYS, CLAIMS, PRICE } from "@better-context/backend/lib/plan";
 import { Button } from "@cloudflare/kumo/components/button";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { CheckIcon } from "@phosphor-icons/react";
@@ -53,7 +54,7 @@ function Confirming() {
 
 const INCLUDED = [
 	"Quotes matched to their page, word for word",
-	"Scripts checked line by line, with sources",
+	`Scripts checked line by line, up to ${CLAIMS} claims every ${CLAIM_DAYS} days`,
 	"Citations, source files and 9:16 clips",
 	"Your quoted pages re-read every week",
 ];
@@ -63,20 +64,20 @@ function Paywall() {
 	const user = useQuery(api.users.current);
 	const { signOut } = useAuthActions();
 	return (
-		<FrontDoor
-			title="$18 a month. Everything included."
-			lede="Cancel any time. What you saved stays yours to read and export."
-		>
-			<ul className="flex flex-col gap-2.5">
+		<FrontDoor title="Subscribe to Better Context">
+			<p>
+				{PRICE} until you cancel, which you can do any time in Settings. What
+				you saved stays yours to read and export.
+			</p>
+			<ul className="flex flex-col gap-2">
 				{INCLUDED.map((item) => (
-					<li key={item} className="flex gap-2.5 text-base">
-						<CheckIcon className="mt-0.5 size-4 shrink-0" weight="bold" />
+					<li key={item} className="flex gap-2">
+						<CheckIcon className="mt-1 size-3.5 shrink-0" weight="bold" />
 						{item}
 					</li>
 				))}
 			</ul>
 			<Button
-				size="lg"
 				variant="primary"
 				className="w-full justify-center"
 				loading={opening}

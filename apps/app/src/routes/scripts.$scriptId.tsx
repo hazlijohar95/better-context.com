@@ -3,12 +3,14 @@ import type { Id } from "@better-context/backend/dataModel";
 import { type Citable, sourcesFile } from "@better-context/backend/lib/cite";
 import { MAX_SCRIPT } from "@better-context/backend/lib/input";
 import { locate } from "@better-context/backend/lib/locate";
+import { CLAIM_DAYS, CLAIMS } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { Loader } from "@cloudflare/kumo/components/loader";
 import {
+	CheckCircleIcon,
 	ClockCounterClockwiseIcon,
 	CopyIcon,
 	DotsThreeIcon,
@@ -19,12 +21,22 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
-import { ClaimCard } from "../components/claim-card";
+import { ClaimRow } from "../components/claim-row";
 import { PageTitle } from "../components/page-title";
+import { LoadingText, Panel, Split, TopBar } from "../components/screen";
 import { ScriptEditor } from "../components/script-editor";
-import { NEEDS_PLAN, useCanWork } from "../lib/access";
+import { useBlocked } from "../lib/access";
 import { attempt, copy, download, fileName } from "../lib/act";
-import { isWorking, type PlacedClaim, placeClaims } from "../lib/claims";
+import {
+	isWorking,
+	needsDecision,
+	notChecked,
+	type PlacedClaim,
+	placeClaims,
+	settled,
+} from "../lib/claims";
+import { useOffline } from "../lib/connection";
+import { useRenameScript } from "../lib/optimistic";
 import { type SaveState, useScriptText } from "../lib/script-text";
 
 export const Route = createFileRoute("/scripts/$scriptId")({
@@ -40,9 +52,10 @@ function ScriptPage() {
 	const script = useQuery(api.scripts.get, { scriptId });
 	if (script === undefined) {
 		return (
-			<div className="grid place-items-center py-24">
-				<Loader aria-label="Opening the script" />
-			</div>
+			<>
+				<TopBar>{null}</TopBar>
+				<LoadingText label="Opening the script" />
+			</>
 		);
 	}
 	return <Editor key={scriptId} script={script} />;
@@ -54,7 +67,8 @@ function Editor({ script }: { script: Script }) {
 	const { text, setText } = editing;
 	const claims = useQuery(api.scripts.claims, { scriptId });
 	const startCheck = useMutation(api.checks.start);
-	const canWork = useCanWork();
+	const blocked = useBlocked();
+	const offline = useOffline();
 	const navigate = useNavigate();
 	const { check: checkOnArrival } = Route.useSearch();
 	const [current, setCurrent] = useState<string | null>(null);
@@ -75,10 +89,7 @@ function Editor({ script }: { script: Script }) {
 	const wasWorking = useRef(false);
 	useEffect(() => {
 		if (wasWorking.current && !working && current === null) {
-			const problem = placed.find(
-				({ claim, span }) =>
-					span && claim.status === "done" && claim.verdict !== "supported",
-			);
+			const problem = placed.find(needsDecision);
 			if (problem) setCurrent(problem.claim._id);
 		}
 		wasWorking.current = working;
@@ -123,8 +134,8 @@ function Editor({ script }: { script: Script }) {
 		replaceSpan(span.start, span.end, to);
 	};
 
-	const reason = !canWork
-		? `${NEEDS_PLAN}.`
+	const reason = blocked
+		? `${blocked}.`
 		: text.trim() === ""
 			? "Write or paste something to check."
 			: text.length > MAX_SCRIPT
@@ -136,56 +147,83 @@ function Editor({ script }: { script: Script }) {
 						: null;
 
 	return (
-		<div className="flex flex-col gap-6">
+		<>
 			<PageTitle>{script.title}</PageTitle>
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+			<TopBar
+				actions={
+					<>
+						<Button
+							size="sm"
+							variant="primary"
+							loading={starting || working}
+							disabled={reason !== null || editing.conflict !== null}
+							title={
+								editing.conflict
+									? "Choose which text to keep first"
+									: (reason ?? undefined)
+							}
+							onClick={check}
+						>
+							{working
+								? "Checking"
+								: script.check?.state === "spotted" && !unchanged
+									? "Check changes"
+									: "Check script"}
+						</Button>
+						<ScriptMenu
+							title={script.title}
+							text={text}
+							placed={placed}
+							openHistory={() => setHistory(true)}
+						/>
+					</>
+				}
+			>
+				<h1 className="sr-only">{script.title}</h1>
 				<Title script={script} />
 				{!editing.conflict && (
 					<Saved
 						state={editing.state}
+						offline={offline}
 						error={editing.error}
 						retry={editing.retry}
 					/>
 				)}
-				<div className="ml-auto flex items-center gap-2">
-					<Button
-						variant="primary"
-						loading={starting || working}
-						disabled={reason !== null || editing.conflict !== null}
-						onClick={check}
-					>
-						{working
-							? "Checking"
-							: script.check && !unchanged
-								? "Check changes"
-								: "Check script"}
-					</Button>
-					<ScriptMenu
-						title={script.title}
-						text={text}
-						placed={placed}
-						openHistory={() => setHistory(true)}
+			</TopBar>
+			{editing.conflict && (
+				<div className="px-4 py-3">
+					<Banner
+						variant="alert"
+						title="This script was changed somewhere else"
+						description="Choose which one to keep. The other stays in Earlier versions."
+						action={
+							<div className="flex gap-2">
+								<Button size="sm" onClick={editing.keepMine}>
+									Keep this one
+								</Button>
+								<Button size="sm" onClick={editing.useOther}>
+									Use the other
+								</Button>
+							</div>
+						}
 					/>
 				</div>
-			</div>
-			{editing.conflict && (
-				<Banner
-					variant="alert"
-					title="This script was changed somewhere else"
-					description="Choose which one to keep. The other stays in Earlier versions."
-					action={
-						<div className="flex gap-2">
-							<Button size="sm" onClick={editing.keepMine}>
-								Keep this one
-							</Button>
-							<Button size="sm" onClick={editing.useOther}>
-								Use the other
-							</Button>
-						</div>
-					}
-				/>
 			)}
-			<div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_25rem]">
+			<Split
+				panel={
+					<Claims
+						check={script.check}
+						placed={placed}
+						loading={claims === undefined}
+						note={unchanged && !blocked ? null : reason}
+						again={reason === null && !editing.conflict ? check : null}
+						download={() => downloadSources(script.title, placed)}
+						current={current}
+						setCurrent={setCurrent}
+						replace={replace}
+					/>
+				}
+			>
 				<ScriptEditor
 					text={text}
 					onChange={setText}
@@ -195,16 +233,7 @@ function Editor({ script }: { script: Script }) {
 					field={field}
 					readOnly={editing.conflict !== null}
 				/>
-				<Claims
-					check={script.check}
-					placed={placed}
-					loading={claims === undefined}
-					note={reason}
-					current={current}
-					setCurrent={setCurrent}
-					replace={replace}
-				/>
-			</div>
+			</Split>
 			{history && (
 				<History
 					scriptId={scriptId}
@@ -217,7 +246,7 @@ function Editor({ script }: { script: Script }) {
 					close={() => setHistory(false)}
 				/>
 			)}
-		</div>
+		</>
 	);
 }
 
@@ -226,6 +255,8 @@ function Claims({
 	placed,
 	loading,
 	note,
+	again,
+	download,
 	current,
 	setCurrent,
 	replace,
@@ -234,63 +265,76 @@ function Claims({
 	placed: PlacedClaim[];
 	loading: boolean;
 	note: string | null;
+	/** Runs the check again, when it can be. */
+	again: (() => void) | null;
+	download: () => void;
 	current: string | null;
 	setCurrent: (id: string | null) => void;
 	replace: (from: string, to: string) => void;
 }) {
-	const working = placed.filter(({ claim }) => isWorking(claim)).length;
-	const done = placed.length - working;
+	const unread = placed.filter(notChecked);
+	const clear =
+		check?.state === "spotted" &&
+		!check.skipped &&
+		placed.length > 0 &&
+		placed.every(settled);
 	return (
-		<section
-			aria-label="Claims"
-			className="flex flex-col gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-px lg:pr-2 lg:[scrollbar-width:thin]"
-		>
-			<div className="flex items-baseline justify-between gap-3">
-				<h2 className="font-semibold">Claims</h2>
-				{placed.length > 0 && (
-					<p className="text-sm text-kumo-subtle tabular-nums" role="status">
-						{working > 0
-							? `${done} of ${placed.length} checked`
-							: `${placed.length} checked`}
+		<Panel title="Claims" status={<Tally placed={placed} />}>
+			<div className="flex flex-col gap-3 border-b border-kumo-hairline px-4 py-3 text-sm empty:hidden">
+				{note && <p className="text-kumo-subtle">{note}</p>}
+				{check?.state === "spotting" && (
+					<p className="flex items-center gap-2 text-kumo-subtle" role="status">
+						<Loader size={16} /> Finding the claims in your script
+					</p>
+				)}
+				{check?.state === "failed" && (
+					<Banner
+						variant="error"
+						title="The check didn’t finish"
+						description="Your script is safe."
+						action={
+							again && (
+								<Button size="sm" onClick={again}>
+									Try again
+								</Button>
+							)
+						}
+					/>
+				)}
+				{check?.skipped && (
+					<Banner
+						variant="alert"
+						description={`${check.skipped} ${check.skipped === 1 ? "claim wasn’t" : "claims weren’t"} checked: you’ve used your ${CLAIMS} claims for these ${CLAIM_DAYS} days.`}
+					/>
+				)}
+				{unread.length > 1 && <RetryAll placed={unread} />}
+				{clear && (
+					<div className="flex flex-col items-start gap-2" role="status">
+						<p className="flex items-center gap-2 font-medium">
+							<CheckCircleIcon weight="fill" className="text-kumo-success" />
+							Every claim we found is settled
+						</p>
+						<Button size="sm" icon={DownloadSimpleIcon} onClick={download}>
+							Download sources (.md)
+						</Button>
+					</div>
+				)}
+				{!check && !loading && !note && (
+					<p className="text-kumo-subtle">
+						Check your script and each factual claim gets a verdict, with the
+						exact words behind it. The script goes to Anthropic’s AI; only
+						searches about its claims go to a search engine.
+					</p>
+				)}
+				{check?.state === "spotted" && placed.length === 0 && !loading && (
+					<p className="text-kumo-subtle">
+						No factual claims here, so there’s nothing to source.
 					</p>
 				)}
 			</div>
-			{note && <p className="text-sm text-kumo-subtle">{note}</p>}
-			{check?.state === "spotting" && (
-				<p
-					className="flex items-center gap-2 text-sm text-kumo-subtle"
-					role="status"
-				>
-					<Loader size={16} /> Finding the claims in your script
-				</p>
-			)}
-			{check?.state === "failed" && (
-				<Banner
-					variant="error"
-					title="The check didn’t finish"
-					description="Your script is safe. Press Check to try again."
-				/>
-			)}
-			{check?.skipped && (
-				<Banner
-					variant="alert"
-					description={`${check.skipped} ${check.skipped === 1 ? "claim wasn’t" : "claims weren’t"} checked: you’ve used this month’s allowance.`}
-				/>
-			)}
-			{!check && !loading && !note && (
-				<p className="text-sm text-kumo-subtle">
-					Check your script and each factual claim gets a verdict, with the
-					exact words behind it.
-				</p>
-			)}
-			{check?.state === "spotted" && placed.length === 0 && !loading && (
-				<p className="text-sm text-kumo-subtle">
-					No factual claims here, so there’s nothing to source.
-				</p>
-			)}
-			<ul className="flex flex-col gap-3">
+			<ul>
 				{placed.map((one) => (
-					<ClaimCard
+					<ClaimRow
 						key={one.claim._id}
 						placed={one}
 						open={current === one.claim._id}
@@ -301,18 +345,70 @@ function Claims({
 					/>
 				))}
 			</ul>
-		</section>
+		</Panel>
+	);
+}
+
+/** Claims fail together when something was down, so they go again together. */
+function RetryAll({ placed }: { placed: readonly PlacedClaim[] }) {
+	const [busy, setBusy] = useState(false);
+	const blocked = useBlocked();
+	const retry = useMutation(api.checks.retry);
+	return (
+		<Banner
+			variant="alert"
+			title={`${placed.length} claims weren’t checked`}
+			description="The pages or the check didn’t answer."
+			action={
+				<Button
+					size="sm"
+					loading={busy}
+					disabled={blocked !== null}
+					title={blocked ?? undefined}
+					onClick={async () => {
+						setBusy(true);
+						await attempt(
+							"We couldn’t try again",
+							Promise.all(
+								placed.map(({ claim }) => retry({ claimId: claim._id })),
+							),
+						);
+						setBusy(false);
+					}}
+				>
+					Try again
+				</Button>
+			}
+		/>
+	);
+}
+
+/** Progress while checking, then how many lines still need a decision. */
+function Tally({ placed }: { placed: readonly PlacedClaim[] }) {
+	if (placed.length === 0) return null;
+	const working = placed.filter(({ claim }) => isWorking(claim)).length;
+	const open = placed.filter(
+		(one) => needsDecision(one) || notChecked(one),
+	).length;
+	return (
+		<p className="text-kumo-subtle tabular-nums" role="status">
+			{working > 0
+				? `${placed.length - working} of ${placed.length} checked`
+				: open > 0
+					? `${open} of ${placed.length} to look at`
+					: `${placed.length} checked`}
+		</p>
 	);
 }
 
 function Title({ script }: { script: Script }) {
 	const [title, setTitle] = useState(script.title);
-	const rename = useMutation(api.scripts.rename);
+	const rename = useRenameScript();
 	useEffect(() => setTitle(script.title), [script.title]);
 	return (
 		<input
 			aria-label="Script title"
-			className="-mx-2 min-w-0 flex-1 truncate rounded-md px-2 py-1 text-xl font-semibold tracking-tight outline-none hover:bg-kumo-tint focus:bg-kumo-base focus:ring focus:ring-kumo-line sm:max-w-md"
+			className="field-sizing-content max-w-full min-w-24 truncate rounded-md px-1.5 py-1 text-base font-semibold outline-none hover:bg-kumo-tint focus:bg-kumo-base focus:ring focus:ring-kumo-line"
 			value={title}
 			maxLength={200}
 			onChange={(event) => setTitle(event.target.value)}
@@ -332,17 +428,20 @@ function Title({ script }: { script: Script }) {
 
 function Saved({
 	state,
+	offline,
 	error,
 	retry,
 }: {
 	state: SaveState;
+	offline: boolean;
 	error: string | null;
 	retry: () => void;
 }) {
 	return (
-		<p className="text-sm text-kumo-subtle" role="status">
+		<p className="shrink-0 text-sm text-kumo-subtle" role="status">
 			{state === "saved" && "Saved"}
-			{state === "saving" && "Saving…"}
+			{state === "saving" &&
+				(offline ? "Offline, kept in this browser" : "Saving…")}
 			{state === "failed" && (
 				<span className="text-kumo-danger">
 					Not saved. {error}{" "}
@@ -372,8 +471,10 @@ function ScriptMenu({
 			<DropdownMenu.Trigger
 				render={
 					<Button
+						size="sm"
+						variant="ghost"
 						shape="square"
-						icon={DotsThreeIcon}
+						icon={<DotsThreeIcon weight="bold" />}
 						aria-label="More for this script"
 					/>
 				}
@@ -388,12 +489,7 @@ function ScriptMenu({
 				<DropdownMenu.Item
 					icon={DownloadSimpleIcon}
 					disabled={cites.length === 0}
-					onClick={() =>
-						download(
-							fileName(`${title} sources`, "md"),
-							new Blob([sourcesFile(title, cites)], { type: "text/markdown" }),
-						)
-					}
+					onClick={() => downloadSources(title, placed)}
 				>
 					{cites.length === 0
 						? "No sources to download yet"
@@ -407,6 +503,15 @@ function ScriptMenu({
 				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu>
+	);
+}
+
+function downloadSources(title: string, placed: readonly PlacedClaim[]) {
+	download(
+		fileName(`${title} sources`, "md"),
+		new Blob([sourcesFile(title, usedSources(placed))], {
+			type: "text/markdown",
+		}),
 	);
 }
 

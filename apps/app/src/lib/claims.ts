@@ -35,3 +35,19 @@ export function placeClaims(
 
 export const isWorking = (claim: Claim): boolean =>
 	claim.status !== "done" && claim.status !== "failed";
+
+/** Its line is still in the script as checked, and nothing backs it as it is. */
+export const needsDecision = ({ claim, span, fixed }: PlacedClaim): boolean =>
+	span !== null &&
+	!fixed &&
+	claim.status === "done" &&
+	claim.verdict !== "supported";
+
+/** The check gave up on it, so nobody has looked at this line yet. */
+export const notChecked = ({ claim, span }: PlacedClaim): boolean =>
+	span !== null && claim.status === "failed";
+
+/** Backed as it stands, or already reworded to what the sources say. */
+export const settled = ({ claim, span, fixed }: PlacedClaim): boolean =>
+	fixed ||
+	(span !== null && claim.status === "done" && claim.verdict === "supported");

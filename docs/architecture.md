@@ -71,6 +71,27 @@ A clip is computed from quotes and their caveats, in the browser. `scenesFor` de
 `draw` paints any moment of it, for the preview and for the file alike. A caveat can't be left out, and a
 large figure is always the quote's own.
 
+## The screens
+
+The app is a tool people work in for hours, not a page they read once, so it shares no layout, type or
+copy with the marketing site. Everything is Kumo's, at Kumo's sizes.
+
+- **Places stay put.** The sidebar holds the Library and recent scripts. Every screen starts with a `TopBar`.
+- **Lists are tables** (`DataTable`), one line per thing.
+- **Work and evidence sit side by side** (`Split`): the script and its claims, the page and its quotes. Each
+  side scrolls on its own, and they stack when there isn't room for both.
+- **Only a problem gets a colour.** "Exact match" is plain text; "Gone since" is a badge. Yellow marks
+  words in a text and nothing else.
+- **What you did shows at once** (`lib/optimistic.ts`) and is taken back, with the reason, if the server
+  refuses. What we found out never does: a verdict or "Exact match" waits for the server.
+- **Undo, not "are you sure?"** Only deleting the account asks first, because it can't be undone.
+- **A disabled button says why.** Give it the reason from `useBlocked` as its `title`.
+- **Offline, writing goes on.** Text is kept in the browser; only reading pages and checking stop.
+- **Everything works from the keyboard**, with a visible focus, 4.5:1 text and 44px targets under a finger.
+- **Prices and limits are said before they matter**, and come from `lib/plan.ts`, never typed in a screen.
+  No countdowns, no invented numbers, and the way out is worded as plainly as the way in.
+- **No dead ends.** An empty list, a failure or a finished check offers the next thing to do.
+
 ## Paying
 
 `accessOf` in `lib/functions.ts` is the only place that reads the subscription. `paidMutation` guards

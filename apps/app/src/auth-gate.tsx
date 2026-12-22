@@ -1,4 +1,5 @@
 import { api } from "@better-context/backend/api";
+import { PRICE } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Loader } from "@cloudflare/kumo/components/loader";
@@ -9,8 +10,9 @@ import {
 } from "@convex-dev/auth/methods/google/react";
 import { useConvexAuth } from "convex/react";
 import { type ReactNode, useState } from "react";
-import { FrontDoor } from "./components/front-door";
+import { FrontDoor, PrivacyLink } from "./components/front-door";
 import { GoogleLogo } from "./google-logo";
+import { useNeverConnected } from "./lib/connection";
 
 /**
  * Shows the app only to signed-in people. Sign-in happens in place and returns
@@ -24,10 +26,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
 }
 
 export function Waiting({ children }: { children?: ReactNode }) {
+	const stuck = useNeverConnected();
 	return (
 		<main className="grid min-h-dvh place-content-center justify-items-center gap-4 p-6 text-center">
 			<Loader aria-label="Loading" />
 			{children}
+			{stuck && (
+				<div role="status" className="flex flex-col items-center gap-3">
+					<p className="max-w-xs text-kumo-subtle">
+						We can’t reach Better Context. Check your connection. We’re still
+						trying.
+					</p>
+					<Button size="sm" onClick={() => window.location.reload()}>
+						Reload
+					</Button>
+				</div>
+			)}
 		</main>
 	);
 }
@@ -54,13 +68,9 @@ function SignIn() {
 		: flowError && flowErrorMessage(flowError);
 
 	return (
-		<FrontDoor
-			title="Every fact, back to its source."
-			lede="Save what you read with its exact words, its source and its date. Then check your script against it."
-		>
+		<FrontDoor title="Sign in to Better Context">
 			{error && <Banner role="alert" variant="error" description={error} />}
 			<Button
-				size="lg"
 				className="w-full justify-center"
 				icon={<GoogleLogo />}
 				loading={starting}
@@ -69,7 +79,11 @@ function SignIn() {
 				Continue with Google
 			</Button>
 			<p className="text-sm text-kumo-subtle">
-				$18 a month. You see the price again before you pay.
+				We get your name, email and picture from Google, and nothing else.{" "}
+				<PrivacyLink />
+			</p>
+			<p className="text-sm text-kumo-subtle">
+				{PRICE}. You see the price again before you pay.
 			</p>
 		</FrontDoor>
 	);

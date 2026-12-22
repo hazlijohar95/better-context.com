@@ -8,7 +8,8 @@ import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { NotHere } from "../components/not-here";
 import { PageTitle } from "../components/page-title";
-import { NEEDS_PLAN, useCanWork } from "../lib/access";
+import { Page, ScreenTitle, TopBar } from "../components/screen";
+import { useBlocked } from "../lib/access";
 import { attempt, toasts } from "../lib/act";
 
 /**
@@ -28,7 +29,7 @@ function SavePage() {
 	});
 	const [sourceId, setSourceId] = useState<Id<"sources"> | null>(null);
 	const [busy, setBusy] = useState(false);
-	const canWork = useCanWork();
+	const blocked = useBlocked();
 	const save = useMutation(api.sources.save);
 	const { link, words } = sent;
 
@@ -42,42 +43,49 @@ function SavePage() {
 	}
 	if (sourceId) return <Placing sourceId={sourceId} words={words} />;
 	return (
-		<form
-			className="mx-auto flex max-w-xl flex-col gap-5 pt-6"
-			onSubmit={async (event) => {
-				event.preventDefault();
-				setBusy(true);
-				const saved = await attempt(
-					"It wasn’t saved",
-					save({ url: link.url, ...(words ? { words } : {}) }),
-				);
-				setBusy(false);
-				if (saved) setSourceId(saved.sourceId);
-			}}
-		>
+		<>
 			<PageTitle>Save</PageTitle>
-			<h1 className="text-xl font-semibold">
-				{words ? "Save this quote" : "Save this page"}
-			</h1>
-			{words && (
-				<blockquote className="max-h-60 overflow-y-auto font-serif text-lg leading-relaxed whitespace-pre-line">
-					“{words}”
-				</blockquote>
-			)}
-			<p className="truncate text-sm text-kumo-subtle">{link.url}</p>
-			<div className="flex items-center gap-3">
-				<Button
-					type="submit"
-					variant="primary"
-					autoFocus
-					disabled={!canWork}
-					loading={busy}
+			<TopBar>
+				<ScreenTitle>
+					{words ? "Save this quote" : "Save this page"}
+				</ScreenTitle>
+			</TopBar>
+			<Page>
+				<form
+					className="flex max-w-2xl flex-col gap-4 p-6"
+					onSubmit={async (event) => {
+						event.preventDefault();
+						setBusy(true);
+						const saved = await attempt(
+							"It wasn’t saved",
+							save({ url: link.url, ...(words ? { words } : {}) }),
+						);
+						setBusy(false);
+						if (saved) setSourceId(saved.sourceId);
+					}}
 				>
-					Save
-				</Button>
-				{!canWork && <p className="text-sm text-kumo-subtle">{NEEDS_PLAN}.</p>}
-			</div>
-		</form>
+					{words && (
+						<blockquote className="max-h-60 overflow-y-auto border-l-2 border-kumo-line pl-3 whitespace-pre-line">
+							“{words}”
+						</blockquote>
+					)}
+					<p className="truncate text-sm text-kumo-subtle">{link.url}</p>
+					<div className="flex items-center gap-3">
+						<Button
+							type="submit"
+							variant="primary"
+							autoFocus
+							disabled={blocked !== null}
+							title={blocked ?? undefined}
+							loading={busy}
+						>
+							Save
+						</Button>
+						{blocked && <p className="text-sm text-kumo-subtle">{blocked}.</p>}
+					</div>
+				</form>
+			</Page>
+		</>
 	);
 }
 
@@ -126,14 +134,18 @@ function Placing({
 	}, [status, words, sourceId, saveWords, navigate]);
 
 	return (
-		<p
-			className="mx-auto flex max-w-xl items-center gap-2 pt-10 text-kumo-subtle"
-			role="status"
-		>
-			<Loader size={16} />
-			{status === "ready"
-				? "Matching your words to the page"
-				: "Reading the page"}
-		</p>
+		<>
+			<TopBar>
+				<ScreenTitle>Save</ScreenTitle>
+			</TopBar>
+			<p className="flex items-center gap-2 p-6 text-kumo-subtle" role="status">
+				<Loader size={16} />
+				{status === "ready"
+					? "Matching your words to the page"
+					: words
+						? "Reading the page. Keep this open until your quote is saved."
+						: "Reading the page"}
+			</p>
+		</>
 	);
 }
