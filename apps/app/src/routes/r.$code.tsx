@@ -10,7 +10,7 @@ import { PageTitle } from "../components/page-title";
 import { ScreenTitle, TopBar } from "../components/screen";
 
 const TITLE = "Your first month of Better Context is half price";
-const DESCRIPTION = `${formatPrice(FIRST_MONTH)} for the first month, then ${formatPrice(PRICE)} a month. Save what you read with its exact words, its source and its date.`;
+const DESCRIPTION = `${formatPrice(FIRST_MONTH)} for the first month, then ${formatPrice(PRICE)} a month. Check the facts, quotes and links in a draft before you post it.`;
 
 /**
  * A referral link. Someone new never gets this far: the sign-in screen and the

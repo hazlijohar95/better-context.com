@@ -5,6 +5,7 @@ import {
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server";
+import { emailWorks } from "./lib/email";
 
 const method = v.object({
 	name: v.literal("google"),
@@ -47,7 +48,12 @@ export const current = query({
 	args: {},
 	handler: async (ctx) => {
 		const userId = await getAuthUserId(ctx);
-		return userId && (await ctx.db.get("users", userId));
+		const user = userId && (await ctx.db.get("users", userId));
+		if (!user) return null;
+		const { noEmail, ...rest } = user;
+		/** Whether we write when a quote is gone. Null while email isn't set up. */
+		const emails = emailWorks() ? !noEmail : null;
+		return { ...rest, emails };
 	},
 });
 

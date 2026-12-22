@@ -1,5 +1,7 @@
+import type { Problem } from "@better-context/backend/lib/fixes";
 import { type RefObject, useEffect, useRef } from "react";
 import { isWorking, type PlacedClaim } from "../lib/claims";
+import { pasteLinks } from "../lib/paste";
 import { glide, ownPane } from "./screen";
 
 const TYPE =
@@ -70,13 +72,14 @@ export function ScriptEditor({
 			</div>
 			<textarea
 				ref={field}
-				aria-label="Script"
+				aria-label="Draft"
 				aria-describedby="script-hint"
-				placeholder="Write or paste your script"
+				placeholder="Write or paste your draft, links and all"
 				className={`absolute inset-0 size-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-kumo-subtle ${TYPE}`}
 				value={text}
 				readOnly={readOnly}
 				onChange={(event) => onChange(event.target.value)}
+				onPaste={pasteLinks}
 				onSelect={pick}
 			/>
 			<p id="script-hint" className="sr-only">
@@ -87,14 +90,23 @@ export function ScriptEditor({
 	);
 }
 
-function look({ claim, fixed }: PlacedClaim, current: string | null): string {
+const UNDERLINES: Record<Problem, string> = {
+	contradicted: "claim-contradicted",
+	misquoted: "claim-contradicted",
+	link: "claim-contradicted",
+	unquoted: "claim-no_source",
+	needs_context: "claim-needs_context",
+	no_source: "claim-no_source",
+};
+
+function look({ claim, problem }: PlacedClaim, current: string | null): string {
 	const state = isWorking(claim)
 		? "claim-working"
-		: fixed
-			? "claim-supported"
-			: claim.verdict
-				? `claim-${claim.verdict}`
-				: "claim-no_source";
+		: claim.status === "failed"
+			? "claim-no_source"
+			: claim.own || !problem
+				? "claim-supported"
+				: UNDERLINES[problem];
 	return `claim ${state} ${claim._id === current ? "claim-current" : ""}`;
 }
 

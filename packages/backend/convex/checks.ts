@@ -18,7 +18,14 @@ import {
 } from "./lib/check";
 import { fixesOf } from "./lib/fixes";
 import { requireCheck, takeClaim } from "./lib/free";
-import { fail, mine, paidMutation, userMutation } from "./lib/functions";
+import {
+	accessOf,
+	fail,
+	mine,
+	paidMutation,
+	requirePaid,
+	userMutation,
+} from "./lib/functions";
 import { MAX_SCRIPT, parseLink } from "./lib/input";
 import { shelve } from "./lib/library";
 import { spend } from "./lib/limits";
@@ -86,6 +93,10 @@ export const retry = userMutation({
 	handler: async (ctx, args) => {
 		const claim = mine(ctx, await ctx.db.get("claims", args.claimId));
 		if (claim.status !== "failed") return;
+		// It was counted when it was found, so this needs no more than an account
+		// that isn't closed for work.
+		const { state } = await accessOf(ctx, ctx.userId);
+		if (state === "ended") await requirePaid(ctx, ctx.userId);
 		await spend(ctx, "retry", ctx.userId, "That’s a lot of tries.");
 		await ctx.db.patch("claims", claim._id, { status: "waiting" });
 		await judgeLater(ctx, claim._id);

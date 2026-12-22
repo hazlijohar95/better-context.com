@@ -5,8 +5,11 @@ import { InputArea } from "@cloudflare/kumo/components/input";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import { NEEDS_PLAN, useBlocked, useCanWork } from "../lib/access";
+import { NEEDS_PLAN, useBlocked, useCheckBlocked } from "../lib/access";
 import { attempt, toasts } from "../lib/act";
+import { useAddFile } from "../lib/files";
+import { pasteLinks } from "../lib/paste";
+import { FileButton } from "./file-button";
 
 /** The one place things come in. It says what it will do before you press. */
 export function AddBox({
@@ -24,16 +27,18 @@ export function AddBox({
 	added?: () => void;
 }) {
 	const [busy, setBusy] = useState(false);
-	const blocked = useBlocked();
-	const canWork = useCanWork();
+	const cantSave = useBlocked();
+	const cantCheck = useCheckBlocked();
+	const file = useAddFile();
 	const navigate = useNavigate();
 	const save = useMutation(api.sources.save);
 	const create = useMutation(api.scripts.create);
 	const input = parseInput(raw);
+	const blocked = input.kind === "link" ? cantSave : cantCheck;
 
 	async function submit(text = raw) {
-		if (busy || blocked) return;
 		const input = parseInput(text);
+		if (busy || (input.kind === "link" ? cantSave : cantCheck)) return;
 		if (input.kind === "link") {
 			setBusy(true);
 			const saved = await attempt(
@@ -52,7 +57,7 @@ export function AddBox({
 		} else if (input.kind === "script") {
 			setBusy(true);
 			const scriptId = await attempt(
-				"The script wasn’t saved",
+				"The draft wasn’t saved",
 				create({ body: text.trim() }),
 			);
 			setBusy(false);
@@ -78,21 +83,22 @@ export function AddBox({
 		>
 			{/* Its own error prop remounts the field, which moves the caret mid-word. */}
 			<InputArea
-				aria-label="A link or a script"
-				placeholder="Paste a link or a script"
+				aria-label="A draft or a link"
+				placeholder="Paste a draft with its links, or one link to save"
 				className="w-full"
 				autoFocus
 				autoResize
 				minRows={4}
 				maxRows={14}
 				value={raw}
-				disabled={!canWork}
+				disabled={cantCheck === NEEDS_PLAN}
+				onPaste={pasteLinks}
 				aria-invalid={invalid !== undefined}
 				aria-describedby="add-box-note"
 				onValueChange={setRaw}
 				onKeyDown={(event) => {
 					if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-					// Enter sends a link. In a script it makes a new line, so ⌘ or Ctrl.
+					// Enter sends a link. In a draft it makes a new line, so ⌘ or Ctrl.
 					if (input.kind === "link" || event.metaKey || event.ctrlKey) {
 						event.preventDefault();
 						void submit();
@@ -107,15 +113,32 @@ export function AddBox({
 				{example && raw === "" && (
 					<Button
 						loading={busy}
-						disabled={blocked !== null}
-						title={blocked ?? undefined}
+						disabled={cantCheck !== null}
+						title={cantCheck ?? undefined}
 						onClick={() => submit(EXAMPLE)}
 					>
 						Check an example
 					</Button>
 				)}
-				{!canWork ? (
-					<p className="text-sm text-kumo-subtle">{NEEDS_PLAN}.</p>
+				{raw === "" && (
+					<FileButton
+						loading={file.reading}
+						blocked={cantSave}
+						onFile={async (chosen) => {
+							const sourceId = await file.add(chosen);
+							if (!sourceId) return;
+							added?.();
+							await navigate({
+								to: "/sources/$sourceId",
+								params: { sourceId },
+							});
+						}}
+					>
+						Add a PDF of yours
+					</FileButton>
+				)}
+				{blocked && raw !== "" ? (
+					<p className="text-sm text-kumo-subtle">{blocked}.</p>
 				) : (
 					(input.kind === "link" || input.kind === "script") && (
 						<>
@@ -126,7 +149,7 @@ export function AddBox({
 								disabled={blocked !== null}
 								title={blocked ?? undefined}
 							>
-								{input.kind === "link" ? "Save page" : "Check script"}
+								{input.kind === "link" ? "Save page" : "Check draft"}
 							</Button>
 							<p className="text-sm text-kumo-subtle">{describe(input)}</p>
 						</>

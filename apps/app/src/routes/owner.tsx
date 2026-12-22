@@ -24,7 +24,7 @@ export const Route = createFileRoute("/owner")({ component: Owner });
 function Owner() {
 	const user = useQuery(api.users.current);
 	if (user === undefined) return <Waiting />;
-	return user?.owner ? <Referrals /> : <NotHere />;
+	return user?.owner ? <Overview /> : <NotHere />;
 }
 
 function Waiting() {
@@ -40,20 +40,25 @@ type Program = FunctionReturnType<typeof api.owner.program>;
 type Payout = FunctionReturnType<typeof api.payouts.due>[number];
 type Review = FunctionReturnType<typeof api.owner.reviews>[number];
 
-function Referrals() {
+function Overview() {
 	const program = useQuery(api.owner.program);
 	const payouts = useQuery(api.payouts.due);
 	const reviews = useQuery(api.owner.reviews);
-	if (!program || !payouts || !reviews) return <Waiting />;
+	const reach = useQuery(api.events.reach);
+	const problems = useQuery(api.problems.list);
+	if (!program || !payouts || !reviews || !reach || !problems)
+		return <Waiting />;
 	return (
 		<>
-			<PageTitle>Referral payouts</PageTitle>
+			<PageTitle>Use, problems and payouts</PageTitle>
 			<TopBar actions={<OpenSwitch open={program.open} />}>
-				<ScreenTitle>Referral payouts</ScreenTitle>
+				<ScreenTitle>Use, problems and payouts</ScreenTitle>
 			</TopBar>
 			<Page>
 				<div className="max-w-5xl px-6">
-					<Section title="Totals">
+					<Use reach={reach} />
+					<Problems problems={problems} />
+					<Section title="Referral totals">
 						<Figures
 							items={[
 								{
@@ -84,6 +89,63 @@ function Referrals() {
 				</div>
 			</Page>
 		</>
+	);
+}
+
+/** People, not presses, so one busy person doesn't look like ten. */
+function Use({
+	reach,
+}: {
+	reach: FunctionReturnType<typeof api.events.reach>;
+}) {
+	return (
+		<Section title="People in the last 30 days">
+			<Figures
+				items={[
+					{ label: "Checked a draft", value: String(reach.checked) },
+					{ label: "Used a fix", value: String(reach.fixed) },
+					{
+						label: "Took a finished text",
+						value: String(reach.finished),
+						note: `${reach.card} made a card, ${reach.clip} a clip`,
+					},
+					{ label: "Checked a second draft", value: String(reach.returned) },
+				]}
+			/>
+			{reach.partial && (
+				<p className="text-sm text-kumo-subtle">
+					There’s more than this page reads at once, so these are too low.
+				</p>
+			)}
+		</Section>
+	);
+}
+
+function Problems({
+	problems,
+}: {
+	problems: FunctionReturnType<typeof api.problems.list>;
+}) {
+	return (
+		<Section title="What broke in the last 30 days">
+			{problems.length === 0 ? (
+				<p className="text-kumo-subtle">Nothing.</p>
+			) : (
+				<ul className="flex flex-col gap-2 text-sm">
+					{problems.map((problem) => (
+						<li key={problem._id}>
+							<span className="font-medium">
+								{problem.kind}, {count(problem.count, "time")}, last{" "}
+								{formatDay(problem.lastAt)}
+							</span>
+							<span className="block text-kumo-subtle [overflow-wrap:anywhere]">
+								{problem.detail}
+							</span>
+						</li>
+					))}
+				</ul>
+			)}
+		</Section>
 	);
 }
 

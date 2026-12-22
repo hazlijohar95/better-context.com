@@ -60,7 +60,23 @@ export function fixesOf(claim: Checked): string[] {
 	].filter((line): line is string => typeof line === "string");
 }
 
-/** What is still wrong with the line as it was checked, worst first. */
+/**
+ * What is still wrong once the line reads `line`, worst first. A fix can settle
+ * one thing and leave another: the right words behind a link that lacks them.
+ */
+export function problemIn(claim: Checked, line: string): Problem | null {
+	if (line === claim.text) return problemOf(claim);
+	if (line === claim.suggestion) return null;
+	return problemOf({
+		...claim,
+		quotations: claim.quotations.filter(({ said }) => line.includes(said)),
+		links: claim.links.filter(
+			({ url }) => !claim.text.includes(url) || line.includes(url),
+		),
+	});
+}
+
+/** What is wrong with the line as it was checked, worst first. */
 export type Problem =
 	"misquoted" | "link" | "unquoted" | Exclude<Verdict, "supported">;
 

@@ -1,7 +1,9 @@
+import { api } from "@better-context/backend/api";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Link } from "@tanstack/react-router";
 import { ConvexError } from "convex/values";
 import { Component, type ReactNode } from "react";
+import { convex } from "../convex";
 import { explain } from "../lib/act";
 import { TopBar } from "./screen";
 
@@ -45,6 +47,15 @@ export class PageError extends Component<
 
 	static getDerivedStateFromError(error: unknown) {
 		return { error, at: "" };
+	}
+
+	componentDidCatch(error: unknown) {
+		// Refusals are written for the user. Anything else is ours to hear about.
+		if (error instanceof ConvexError) return;
+		const message = error instanceof Error ? error.message : String(error);
+		convex
+			.mutation(api.problems.screen, { message: message.slice(0, 500) })
+			.catch(console.error);
 	}
 
 	componentDidUpdate(previous: { at: string }) {

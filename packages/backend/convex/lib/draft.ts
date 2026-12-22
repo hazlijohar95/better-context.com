@@ -28,6 +28,10 @@ export type Draft = {
 	gaps: Gap[];
 };
 
+/** Whether a draft brings its own numbered sources. */
+export const hasReferences = (body: string): boolean =>
+	SOURCES.test(body) || body.search(REFERENCE) !== -1;
+
 const isWeb = (url: string) => /^https?:\/\/[^/\s]+\.[^/\s]+/i.test(url);
 
 /** An address in running text usually has punctuation behind it that isn't its own. */

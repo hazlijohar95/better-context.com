@@ -7,8 +7,8 @@ import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { Input } from "@cloudflare/kumo/components/input";
 import { SkeletonLine } from "@cloudflare/kumo/components/loader";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { createFileRoute } from "@tanstack/react-router";
-import { useAction, useQuery } from "convex/react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { PrivacyLink } from "../components/front-door";
 import { PageTitle } from "../components/page-title";
@@ -45,16 +45,22 @@ function Settings() {
 							)}
 						</p>
 					</Section>
+					{user && user.emails !== null && (
+						<Section title="Email">
+							<Emails on={user.emails} />
+						</Section>
+					)}
 					<Section title="Privacy">
 						<p className="text-kumo-subtle">
-							Checking sends the whole script to Anthropic’s AI. Only searches
-							about its claims go to a search engine. <PrivacyLink />
+							Checking sends the whole draft to Anthropic’s AI, with parts of
+							the pages and files it is checked against. Only searches about its
+							claims go to a search engine. <PrivacyLink />
 						</p>
 					</Section>
 					<Section title="Delete account">
 						<p className="text-kumo-subtle">
-							Cancels your subscription now and deletes every page, quote and
-							script. This can’t be undone.
+							Cancels your subscription now and deletes every page, file, quote
+							and draft. This can’t be undone.
 						</p>
 						<DeleteAccount />
 					</Section>
@@ -64,7 +70,48 @@ function Settings() {
 	);
 }
 
+function Emails({ on }: { on: boolean }) {
+	const setEmail = useMutation(api.notices.setEmail).withOptimisticUpdate(
+		(store, { on }) => {
+			const user = store.getQuery(api.users.current, {});
+			if (user) store.setQuery(api.users.current, {}, { ...user, emails: on });
+		},
+	);
+	return (
+		<label className="flex items-start gap-2">
+			<input
+				type="checkbox"
+				className="mt-1"
+				checked={on}
+				onChange={(event) =>
+					attempt("That wasn’t saved", setEmail({ on: event.target.checked }))
+				}
+			/>
+			<span>
+				Tell me when a page no longer says what I quoted
+				<span className="block text-sm text-kumo-subtle">
+					At most one email a day.
+				</span>
+			</span>
+		</label>
+	);
+}
+
 function Plan({ access }: { access: Access }) {
+	if (access.state === "none") {
+		return (
+			<p>
+				You haven’t subscribed. It’s {PRICE}.{" "}
+				<Link to="/subscribe" className="text-kumo-link underline">
+					See what you get
+				</Link>
+			</p>
+		);
+	}
+	return <Subscription access={access} />;
+}
+
+function Subscription({ access }: { access: Access }) {
 	const active = access.state === "active";
 	const { open, opening } = useStripe(active ? "portal" : "checkout");
 	return (
@@ -110,8 +157,8 @@ function DeleteAccount() {
 					Delete your account?
 				</Dialog.Title>
 				<Dialog.Description className="mt-2 text-kumo-subtle">
-					Every page, quote and script goes, and your subscription stops today.
-					We can’t bring any of it back.
+					Every page, file, quote and draft goes, and your subscription stops
+					today. We can’t bring any of it back.
 				</Dialog.Description>
 				{unpaid > 0 && (
 					<p className="mt-2 font-medium">

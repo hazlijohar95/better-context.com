@@ -32,7 +32,7 @@ function editQuote(
 	for (const { args, value } of store.getAllQueries(api.sources.search)) {
 		if (value) store.setQuery(api.sources.search, args, inLibrary(value));
 	}
-	// A script keeps its evidence whether or not the Library has it.
+	// A draft keeps its evidence whether or not the Library has it.
 	for (const { args, value } of store.getAllQueries(api.scripts.claims)) {
 		if (!value) continue;
 		const claims = value.map((claim) => ({
@@ -42,6 +42,12 @@ function editQuote(
 					? (edit(quote) ?? { ...quote, kept: false })
 					: quote,
 			),
+			quotations: claim.quotations.map((quotation) => {
+				const { found } = quotation;
+				if (found?.quote._id !== quoteId) return quotation;
+				const quote = edit(found.quote) ?? { ...found.quote, kept: false };
+				return { ...quotation, found: { ...found, quote } };
+			}),
 		}));
 		store.setQuery(api.scripts.claims, args, claims);
 	}
@@ -55,6 +61,19 @@ export const useRemoveQuote = () =>
 export const useKeepQuote = () =>
 	useMutation(api.quotes.keep).withOptimisticUpdate((store, { quoteId }) =>
 		editQuote(store, quoteId, (quote) => ({ ...quote, kept: true })),
+	);
+
+export const useSetOwn = () =>
+	useMutation(api.checks.setOwn).withOptimisticUpdate(
+		(store, { claimId, own }) => {
+			for (const { args, value } of store.getAllQueries(api.scripts.claims)) {
+				if (!value?.some((claim) => claim._id === claimId)) continue;
+				const claims = value.map((claim) =>
+					claim._id === claimId ? { ...claim, own: own || undefined } : claim,
+				);
+				store.setQuery(api.scripts.claims, args, claims);
+			}
+		},
 	);
 
 export const useSetCaveat = () =>
@@ -95,7 +114,7 @@ export const useRemoveScript = () =>
 export const useRenameScript = () =>
 	useMutation(api.scripts.rename).withOptimisticUpdate(
 		(store, { scriptId, title: raw }) => {
-			const title = raw.trim() || "Untitled script";
+			const title = raw.trim() || "Untitled draft";
 			const scripts = store.getQuery(api.scripts.list, {});
 			store.setQuery(
 				api.scripts.list,

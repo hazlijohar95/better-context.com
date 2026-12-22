@@ -95,8 +95,8 @@ function Library() {
 						<div className="flex flex-col gap-1">
 							<h2 className="text-lg font-semibold">Nothing saved yet</h2>
 							<p className="text-kumo-subtle">
-								Paste a link to keep a page’s exact words, or a script to check
-								its facts.
+								Paste a draft to check its facts, quotes and links. Or save a
+								page or PDF that your drafts can be checked against.
 							</p>
 						</div>
 						<AddBox example raw={draft} setRaw={setDraft} />
@@ -187,11 +187,11 @@ function Add({
 			/>
 			<Dialog size="lg" className="p-5">
 				<Dialog.Title className="text-base font-semibold">
-					Add a link or a script
+					Add a draft, a page or a PDF
 				</Dialog.Title>
 				<Dialog.Description className="mt-1 mb-4 text-sm text-kumo-subtle">
-					A link is saved with its exact words. A script is checked line by
-					line. You can also paste straight onto the Library.
+					A draft is checked line by line. A page or PDF is kept word for word,
+					and drafts are checked against it first.
 				</Dialog.Description>
 				<AddBox raw={draft} setRaw={setDraft} added={() => setOpen(false)} />
 			</Dialog>
@@ -328,6 +328,7 @@ function LivePage({ source }: { source: Source }) {
 		);
 	}
 	if (source.origin === "pasted") return "Pasted text";
+	if (source.origin === "file") return "Your file";
 	const gone = source.quotes.filter((q) => q.goneSince !== undefined).length;
 	if (gone > 0) {
 		return (

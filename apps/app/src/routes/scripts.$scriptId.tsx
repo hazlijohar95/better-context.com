@@ -1,9 +1,14 @@
 import { api } from "@better-context/backend/api";
 import type { Id } from "@better-context/backend/dataModel";
-import { type Citable, sourcesFile } from "@better-context/backend/lib/cite";
+import { sourcesFile } from "@better-context/backend/lib/cite";
 import { MAX_SCRIPT } from "@better-context/backend/lib/input";
 import { locate } from "@better-context/backend/lib/locate";
-import { CLAIM_DAYS, CLAIMS } from "@better-context/backend/lib/plan";
+import {
+	CLAIM_DAYS,
+	CLAIMS,
+	CLAIMS_AT_ONCE,
+	FREE_CLAIMS,
+} from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
@@ -11,6 +16,7 @@ import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { Loader } from "@cloudflare/kumo/components/loader";
 import {
 	CheckCircleIcon,
+	CheckFatIcon,
 	ClockCounterClockwiseIcon,
 	CopyIcon,
 	DotsThreeIcon,
@@ -22,12 +28,14 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { ClaimRow } from "../components/claim-row";
+import { Finish } from "../components/finish";
 import { PageTitle } from "../components/page-title";
 import { LoadingText, Panel, Split, TopBar } from "../components/screen";
 import { ScriptEditor } from "../components/script-editor";
-import { useBlocked } from "../lib/access";
+import { useAccess, useCheckBlocked } from "../lib/access";
 import { attempt, copy, download, fileName } from "../lib/act";
 import {
+	citesOf,
 	isWorking,
 	needsDecision,
 	notChecked,
@@ -40,7 +48,7 @@ import { useRenameScript } from "../lib/optimistic";
 import { type SaveState, useScriptText } from "../lib/script-text";
 
 export const Route = createFileRoute("/scripts/$scriptId")({
-	/** Set when the script was just pasted to be checked. */
+	/** Set when the draft was just pasted to be checked. */
 	validateSearch: z.object({ check: z.literal(1).optional().catch(undefined) }),
 	component: ScriptPage,
 });
@@ -54,7 +62,7 @@ function ScriptPage() {
 		return (
 			<>
 				<TopBar>{null}</TopBar>
-				<LoadingText label="Opening the script" />
+				<LoadingText label="Opening the draft" />
 			</>
 		);
 	}
@@ -67,13 +75,14 @@ function Editor({ script }: { script: Script }) {
 	const { text, setText } = editing;
 	const claims = useQuery(api.scripts.claims, { scriptId });
 	const startCheck = useMutation(api.checks.start);
-	const blocked = useBlocked();
+	const blocked = useCheckBlocked(scriptId);
 	const offline = useOffline();
 	const navigate = useNavigate();
 	const { check: checkOnArrival } = Route.useSearch();
 	const [current, setCurrent] = useState<string | null>(null);
 	const [starting, setStarting] = useState(false);
 	const [history, setHistory] = useState(false);
+	const [finishing, setFinishing] = useState(false);
 	const field = useRef<HTMLTextAreaElement>(null);
 	const placed = useMemo(() => placeClaims(text, claims ?? []), [text, claims]);
 
@@ -83,7 +92,8 @@ function Editor({ script }: { script: Script }) {
 		script.check?.state === "spotted" &&
 		script.check.revision === script.revision &&
 		script.body === text &&
-		!script.check.skipped;
+		!script.check.skipped &&
+		!script.check.left;
 
 	// When a check ends, open the first line that needs a decision.
 	const wasWorking = useRef(false);
@@ -168,7 +178,20 @@ function Editor({ script }: { script: Script }) {
 								? "Checking"
 								: script.check?.state === "spotted" && !unchanged
 									? "Check changes"
-									: "Check script"}
+									: "Check draft"}
+						</Button>
+						<Button
+							size="sm"
+							icon={CheckFatIcon}
+							disabled={text.trim() === "" || editing.conflict !== null}
+							title={
+								text.trim() === ""
+									? "Write or paste something first"
+									: undefined
+							}
+							onClick={() => setFinishing(true)}
+						>
+							Finish
 						</Button>
 						<ScriptMenu
 							title={script.title}
@@ -194,7 +217,7 @@ function Editor({ script }: { script: Script }) {
 				<div className="px-4 py-3">
 					<Banner
 						variant="alert"
-						title="This script was changed somewhere else"
+						title="This draft was changed somewhere else"
 						description="Choose which one to keep. The other stays in Earlier versions."
 						action={
 							<div className="flex gap-2">
@@ -217,7 +240,7 @@ function Editor({ script }: { script: Script }) {
 						loading={claims === undefined}
 						note={unchanged && !blocked ? null : reason}
 						again={reason === null && !editing.conflict ? check : null}
-						download={() => downloadSources(script.title, placed)}
+						finish={() => setFinishing(true)}
 						current={current}
 						setCurrent={setCurrent}
 						replace={replace}
@@ -234,6 +257,15 @@ function Editor({ script }: { script: Script }) {
 					readOnly={editing.conflict !== null}
 				/>
 			</Split>
+			{finishing && (
+				<Finish
+					scriptId={scriptId}
+					title={script.title}
+					text={text}
+					placed={placed}
+					close={() => setFinishing(false)}
+				/>
+			)}
 			{history && (
 				<History
 					scriptId={scriptId}
@@ -256,7 +288,7 @@ function Claims({
 	loading,
 	note,
 	again,
-	download,
+	finish,
 	current,
 	setCurrent,
 	replace,
@@ -267,15 +299,17 @@ function Claims({
 	note: string | null;
 	/** Runs the check again, when it can be. */
 	again: (() => void) | null;
-	download: () => void;
+	finish: () => void;
 	current: string | null;
 	setCurrent: (id: string | null) => void;
 	replace: (from: string, to: string) => void;
 }) {
+	const { state } = useAccess();
 	const unread = placed.filter(notChecked);
 	const clear =
 		check?.state === "spotted" &&
 		!check.skipped &&
+		!check.left &&
 		placed.length > 0 &&
 		placed.every(settled);
 	return (
@@ -284,14 +318,14 @@ function Claims({
 				{note && <p className="text-kumo-subtle">{note}</p>}
 				{check?.state === "spotting" && (
 					<p className="flex items-center gap-2 text-kumo-subtle" role="status">
-						<Loader size={16} /> Finding the claims in your script
+						<Loader size={16} /> Finding the claims in your draft
 					</p>
 				)}
 				{check?.state === "failed" && (
 					<Banner
 						variant="error"
 						title="The check didn’t finish"
-						description="Your script is safe."
+						description="Your draft is safe."
 						action={
 							again && (
 								<Button size="sm" onClick={again}>
@@ -304,7 +338,26 @@ function Claims({
 				{check?.skipped && (
 					<Banner
 						variant="alert"
-						description={`${check.skipped} ${check.skipped === 1 ? "claim wasn’t" : "claims weren’t"} checked: you’ve used your ${CLAIMS} claims for these ${CLAIM_DAYS} days.`}
+						description={`${check.skipped} ${check.skipped === 1 ? "claim wasn’t" : "claims weren’t"} checked: ${
+							state === "none"
+								? `the free check covers ${FREE_CLAIMS}.`
+								: `you’ve used your ${CLAIMS} claims for these ${CLAIM_DAYS} days.`
+						}`}
+					/>
+				)}
+				{check?.left && !check.skipped && (
+					<Banner
+						title={`${check.left} more ${check.left === 1 ? "claim" : "claims"} to check`}
+						description={`One check covers ${CLAIMS_AT_ONCE} new claims.`}
+						action={
+							again && (
+								<Button size="sm" onClick={again}>
+									{check.left > CLAIMS_AT_ONCE
+										? `Check the next ${CLAIMS_AT_ONCE}`
+										: "Check the rest"}
+								</Button>
+							)
+						}
 					/>
 				)}
 				{unread.length > 1 && <RetryAll placed={unread} />}
@@ -314,16 +367,17 @@ function Claims({
 							<CheckCircleIcon weight="fill" className="text-kumo-success" />
 							Every claim we found is settled
 						</p>
-						<Button size="sm" icon={DownloadSimpleIcon} onClick={download}>
-							Download sources (.md)
+						<Button size="sm" variant="primary" onClick={finish}>
+							Copy it with its sources
 						</Button>
 					</div>
 				)}
 				{!check && !loading && !note && (
 					<p className="text-kumo-subtle">
-						Check your script and each factual claim gets a verdict, with the
-						exact words behind it. The script goes to Anthropic’s AI; only
-						searches about its claims go to a search engine.
+						Each factual claim is checked against the page you link to, your
+						Library and the web. Quotes are compared word for word. Your draft
+						goes to Anthropic’s AI; only searches about its claims go to a
+						search engine.
 					</p>
 				)}
 				{check?.state === "spotted" && placed.length === 0 && !loading && (
@@ -352,7 +406,7 @@ function Claims({
 /** Claims fail together when something was down, so they go again together. */
 function RetryAll({ placed }: { placed: readonly PlacedClaim[] }) {
 	const [busy, setBusy] = useState(false);
-	const blocked = useBlocked();
+	const offline = useOffline();
 	const retry = useMutation(api.checks.retry);
 	return (
 		<Banner
@@ -363,8 +417,8 @@ function RetryAll({ placed }: { placed: readonly PlacedClaim[] }) {
 				<Button
 					size="sm"
 					loading={busy}
-					disabled={blocked !== null}
-					title={blocked ?? undefined}
+					disabled={offline}
+					title={offline ? "You’re offline" : undefined}
 					onClick={async () => {
 						setBusy(true);
 						await attempt(
@@ -407,7 +461,7 @@ function Title({ script }: { script: Script }) {
 	useEffect(() => setTitle(script.title), [script.title]);
 	return (
 		<input
-			aria-label="Script title"
+			aria-label="Draft title"
 			className="field-sizing-content max-w-full min-w-24 truncate rounded-md px-1.5 py-1 text-base font-semibold outline-none hover:bg-kumo-tint focus:bg-kumo-base focus:ring focus:ring-kumo-line"
 			value={title}
 			maxLength={200}
@@ -480,16 +534,16 @@ function ScriptMenu({
 						variant="ghost"
 						shape="square"
 						icon={<DotsThreeIcon weight="bold" />}
-						aria-label="More for this script"
+						aria-label="More for this draft"
 					/>
 				}
 			/>
 			<DropdownMenu.Content>
 				<DropdownMenu.Item
 					icon={CopyIcon}
-					onClick={() => copy(text, "Script copied")}
+					onClick={() => copy(text, "Draft copied")}
 				>
-					Copy script
+					Copy draft
 				</DropdownMenu.Item>
 				<DropdownMenu.Item
 					icon={DownloadSimpleIcon}
@@ -520,19 +574,19 @@ function downloadSources(title: string, placed: readonly PlacedClaim[]) {
 	);
 }
 
-/** Evidence for the lines still in the script, each quote once. */
-function usedSources(placed: readonly PlacedClaim[]): Citable[] {
-	const byId = new Map<string, Citable>();
-	for (const { claim, span } of placed) {
-		if (!span) continue;
-		for (const quote of claim.evidence) byId.set(quote._id, quote.cite);
-	}
-	return [...byId.values()];
-}
+/** What the lines still in the draft rest on, each quote once. */
+const usedSources = (placed: readonly PlacedClaim[]) => [
+	...new Map(
+		placed
+			.filter(({ span }) => span !== null)
+			.flatMap(citesOf)
+			.map((cite) => [`${cite.publisher} ${cite.text}`, cite]),
+	).values(),
+];
 
 const REASONS = {
 	check: "Checked",
-	fix: "Before a rewording",
+	fix: "Before a fix",
 	restore: "Before a restore",
 	conflict: "Changed in two places",
 } as const;
@@ -559,7 +613,7 @@ function History({
 					Earlier versions
 				</Dialog.Title>
 				<Dialog.Description className="mt-1 text-sm text-kumo-subtle">
-					Kept each time you check, reword or restore.
+					Kept each time you check, fix or restore.
 				</Dialog.Description>
 				{versions === undefined && (
 					<Loader className="mt-6" aria-label="Loading versions" />

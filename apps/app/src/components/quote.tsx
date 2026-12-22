@@ -13,6 +13,7 @@ import {
 	CopyIcon,
 	DotsThreeIcon,
 	FilmStripIcon,
+	ImageIcon,
 	NotePencilIcon,
 	TrashIcon,
 	WarningCircleIcon,
@@ -22,6 +23,7 @@ import { useMutation } from "convex/react";
 import { type ReactNode, useState } from "react";
 import { attempt, copy, offerUndo } from "../lib/act";
 import { useRemoveQuote, useSetCaveat } from "../lib/optimistic";
+import { CardMaker } from "./card-maker";
 import { ClipMaker } from "./clip-maker";
 import { DataTable, OpenRow } from "./data-table";
 
@@ -83,7 +85,7 @@ export function QuoteTable({ quotes }: { quotes: readonly QuoteView[] }) {
 					<Table.Head className="hidden w-44 @4xl:table-cell">
 						Live page
 					</Table.Head>
-					<Table.Head className="w-28">
+					<Table.Head className="w-36">
 						<span className="sr-only">Actions</span>
 					</Table.Head>
 				</>
@@ -175,6 +177,13 @@ function Standing({ quote }: { quote: QuoteView }) {
 			</Tooltip>
 		);
 	}
+	if (quote.cite.file) {
+		return (
+			<Tooltip content="Every word matches the file you added.">
+				<Badge variant="outline">Your file</Badge>
+			</Tooltip>
+		);
+	}
 	if (quote.goneSince !== undefined) {
 		return (
 			<Tooltip content="Our copy still has these words. The live page doesn’t.">
@@ -200,6 +209,7 @@ function QuoteActions({
 }) {
 	const [editing, setEditing] = useState(false);
 	const [clip, setClip] = useState(false);
+	const [card, setCard] = useState(false);
 	const { cite } = quote;
 	return (
 		<>
@@ -217,6 +227,15 @@ function QuoteActions({
 				size="sm"
 				variant="ghost"
 				shape="square"
+				icon={ImageIcon}
+				aria-label="Make a source card"
+				title="Make a source card"
+				onClick={() => setCard(true)}
+			/>
+			<Button
+				size="sm"
+				variant="ghost"
+				shape="square"
 				icon={FilmStripIcon}
 				aria-label="Make a clip"
 				title="Make a clip"
@@ -226,6 +245,7 @@ function QuoteActions({
 			{editing && (
 				<CaveatDialog quote={quote} close={() => setEditing(false)} />
 			)}
+			{card && <CardMaker cite={cite} close={() => setCard(false)} />}
 			{clip && (
 				<ClipMaker
 					title={cite.title ?? cite.publisher}
