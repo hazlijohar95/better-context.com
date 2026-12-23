@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { note } from "./events";
+import { OPENING } from "./lib/draft";
 import { fixesOf } from "./lib/fixes";
 import { requireNewDraft } from "./lib/free";
 import { fail, mine, userMutation, userQuery } from "./lib/functions";
@@ -29,7 +30,7 @@ export const list = userQuery({
 				_id,
 				title,
 				updatedAt,
-				opening: body.trim().slice(0, 140),
+				opening: body.trim().slice(0, OPENING),
 				checked: check !== undefined,
 				check: check?.state ?? null,
 				finished: finishedAt !== undefined,
@@ -53,12 +54,17 @@ export const get = userQuery({
 
 /** The script's claims with their evidence, for whichever lines they still match. */
 export const claims = userQuery({
-	args: { scriptId: v.id("scripts") },
+	/** From the address bar too, beside `get`, so it may not be an ID at all. */
+	args: { scriptId: v.string() },
 	handler: async (ctx, args) => {
-		mine(ctx, await ctx.db.get("scripts", args.scriptId));
+		const id = ctx.db.normalizeId("scripts", args.scriptId);
+		const { _id: scriptId } = mine(
+			ctx,
+			id && (await ctx.db.get("scripts", id)),
+		);
 		const claims = await ctx.db
 			.query("claims")
-			.withIndex("by_script", (q) => q.eq("scriptId", args.scriptId))
+			.withIndex("by_script", (q) => q.eq("scriptId", scriptId))
 			.take(MOST_CLAIMS);
 		return await Promise.all(claims.map((claim) => claimView(ctx, claim)));
 	},

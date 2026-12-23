@@ -24,6 +24,9 @@ export type Gap = Span & {
 	kind: "open" | "close" | "bare" | "mark" | "reference" | "image";
 };
 
+/** How many characters of each draft the list of drafts gets. */
+export const OPENING = 140;
+
 export type Draft = {
 	/** The words, without links. */
 	plain: string;
@@ -429,7 +432,9 @@ export function nearest(
 	const end = near[ending];
 	if (!start || !end) return null;
 	const long = (last[1] - first[1] + 1) / size;
-	if (pairs.length / size < alike || long > 1 / alike) return null;
+	// Fewer shared words can do in evidence, but never a stretch much longer
+	// than the quotation: that is a paraphrase, not where the words came from.
+	if (pairs.length / size < alike || long > 1 / ALIKE) return null;
 	return end.end - start.start > MAX_QUOTE
 		? null
 		: { start: start.start, end: end.end };

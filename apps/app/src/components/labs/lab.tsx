@@ -31,6 +31,7 @@ import {
 import { isFree, priceOf } from "../../lib/labs/price";
 import { joined } from "../../lib/labs/read";
 import { type Answer, change, useVisit, visitOf } from "../../lib/labs/visits";
+import { Logo, logoFor, WithLogos } from "../logos";
 import { glide, ownPane } from "../screen";
 import { Any, Fields } from "./fields";
 import { Outcome, Waiting } from "./outcome";
@@ -198,28 +199,35 @@ export function Lab({
 			<form
 				data-pane
 				noValidate
-				className="relative flex flex-col gap-5 border-kumo-hairline px-4 pt-4 @max-4xl:border-b @4xl:w-[25rem] @4xl:shrink-0 @4xl:overflow-y-auto @4xl:border-r @6xl:w-[28rem]"
+				className="relative flex flex-col gap-6 border-kumo-hairline px-5 pt-5 @max-4xl:border-b @4xl:w-[25rem] @4xl:shrink-0 @4xl:overflow-y-auto @4xl:border-r @6xl:w-[28rem]"
 				onSubmit={(event) => {
 					event.preventDefault();
 					start();
 				}}
 			>
-				<p className="text-pretty text-kumo-subtle">{page.about}</p>
+				<p className="leading-relaxed text-pretty text-kumo-subtle">
+					<WithLogos>{page.about}</WithLogos>
+				</p>
 				{isFresh && !given && page.tries && (
 					<div className="flex flex-wrap items-center gap-2 text-sm">
 						<span className="text-kumo-subtle">Try</span>
-						{page.tries.map(({ label: name, input: request }) => (
-							<Button
-								key={name}
-								size="sm"
-								onClick={() => {
-									setProblems([]);
-									change(key, { draft: draftOf(input, request), raw: null });
-								}}
-							>
-								{name}
-							</Button>
-						))}
+						{page.tries.map(({ label: name, input: request }) => {
+							const logo = logoFor(JSON.stringify(request));
+							return (
+								<Button
+									key={name}
+									size="sm"
+									className="rounded-full px-3"
+									onClick={() => {
+										setProblems([]);
+										change(key, { draft: draftOf(input, request), raw: null });
+									}}
+								>
+									{logo && <Logo src={logo} />}
+									{name}
+								</Button>
+							);
+						})}
 					</div>
 				)}
 				{endpoint.file && (
@@ -271,10 +279,11 @@ export function Lab({
 						/>
 					</div>
 				)}
-				<div className="sticky bottom-0 z-10 -mx-4 mt-auto flex flex-wrap items-center gap-3 border-t border-kumo-hairline bg-kumo-base px-4 py-3">
+				<div className="sticky bottom-0 z-10 -mx-5 mt-auto flex flex-wrap items-center gap-2 border-t border-kumo-hairline bg-kumo-base px-5 py-3">
 					<Button
 						type="submit"
 						variant="primary"
+						className="rounded-full px-5"
 						loading={running}
 						disabled={blocked !== undefined}
 						title={blocked}
@@ -307,7 +316,7 @@ export function Lab({
 							onClick={copyCurl}
 						/>
 					)}
-					<span className="text-sm text-kumo-subtle">
+					<span className="ml-auto text-sm text-kumo-subtle">
 						{blocked ? `${price}. ${blocked}` : price}
 					</span>
 				</div>

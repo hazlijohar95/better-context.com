@@ -4,9 +4,9 @@ import { FREE_CLAIMS } from "@better-context/backend/lib/plan";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { Component, lazy, type ReactNode, Suspense, useState } from "react";
 import { useAccess } from "../lib/access";
-import { attempt } from "../lib/act";
+import { attempt, explain, failedWith, toasts } from "../lib/act";
 import { MISQUOTE } from "../lib/example";
 import { useUnsentDraft } from "../lib/unsent-draft";
 import { AddBox } from "./add-box";
@@ -31,8 +31,15 @@ export function NewDraft({
 	reading?: { scriptId: Id<"scripts">; starts: boolean } | undefined;
 }) {
 	const { free } = useAccess();
-	const [draft, setDraft, sent] = useUnsentDraft();
+	const [draft, setDraft, sent, closed] = useUnsentDraft();
 	const [form, setForm] = useState<HTMLFormElement | null>(null);
+	// Leaving a reading for an empty new draft stays on this screen, so the box
+	// would still hold the draft that was just checked.
+	const [readingId, setReadingId] = useState(reading?.scriptId);
+	if (readingId !== reading?.scriptId) {
+		setReadingId(reading?.scriptId);
+		if (!reading) closed();
+	}
 	const create = useMutation(api.scripts.create);
 	const navigate = useNavigate();
 
@@ -67,14 +74,46 @@ export function NewDraft({
 				}
 			/>
 			{reading && form && (
-				<Suspense fallback={null}>
-					<LiveReading {...reading} form={form} />
-				</Suspense>
+				<Missing
+					key={reading.scriptId}
+					leave={() =>
+						void navigate({ to: "/scripts/new", search: {}, replace: true })
+					}
+				>
+					<Suspense fallback={null}>
+						<LiveReading {...reading} form={form} />
+					</Suspense>
+				</Missing>
 			)}
 			{/* Once there is a draft in the box, checking it is all there is to do. */}
 			{first && draft.trim() === "" && <SeeExample />}
 		</DraftStage>
 	);
+}
+
+/** A draft in the address that is gone, or was never theirs, leaves the box. */
+class Missing extends Component<
+	{ children: ReactNode; leave: () => void },
+	{ error: unknown }
+> {
+	state: { error: unknown } = { error: null };
+
+	static getDerivedStateFromError(error: unknown) {
+		return { error };
+	}
+
+	componentDidCatch(error: unknown) {
+		if (!failedWith(error, "not_found")) return;
+		toasts.add({ title: "That draft isn’t here", description: explain(error) });
+		this.props.leave();
+	}
+
+	render() {
+		const { error } = this.state;
+		if (error === null) return this.props.children;
+		if (failedWith(error, "not_found")) return null;
+		throw error;
+	}
 }
 
 /** The question, and light behind whatever answers it. */

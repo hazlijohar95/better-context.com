@@ -277,3 +277,13 @@
 		align-content: center;
 	}
 }
+
+/* While the sidebar's edge is dragged, the pointer stays a resize arrow wherever
+   it goes, and frames on the page can't catch it. */
+:root[data-resizing],
+:root[data-resizing] * {
+	cursor: col-resize !important;
+}
+:root[data-resizing] iframe {
+	pointer-events: none;
+}

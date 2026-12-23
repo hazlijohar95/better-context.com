@@ -31,6 +31,8 @@ export function useUnsentDraft(): [
 	(text: string) => void,
 	/** It is saved as a draft now. The box still shows it. */
 	sent: () => void,
+	/** Its reading closed, so the box shows what is kept again. */
+	closed: () => void,
 ] {
 	const user = useQuery(api.users.current);
 	const key = user ? keyFor(user._id) : null;
@@ -46,5 +48,7 @@ export function useUnsentDraft(): [
 			setTyped(typed ?? kept);
 			if (key) write(key, "");
 		},
+		// Read again: what was sent isn't kept, but what was typed since is.
+		() => setTyped(key ? read(key) : ""),
 	];
 }

@@ -95,14 +95,14 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				slug: "scrape",
 				tries: [
 					{
-						label: "A pricing page, with a screenshot",
+						label: "Stripe’s pricing page",
 						input: {
 							url: "https://stripe.com/pricing",
 							formats: { markdown: true, screenshot: true },
 						},
 					},
 					{
-						label: "Only the facts you describe",
+						label: "Only its card fee",
 						input: {
 							url: "https://stripe.com/pricing",
 							formats: { json: true },
@@ -118,7 +118,7 @@ export const GROUPS: { title: string; pages: LabPage[] }[] = [
 				endpoint: "POST /web/scrape",
 				title: "Scrape a page",
 				about:
-					"Text, HTML, a screenshot, images, products, fields you describe, or data from sites such as Amazon, Reddit, TikTok and Google Maps.",
+					"Text, a screenshot, images or products from any page, and more from Amazon, Reddit, TikTok and Google Maps.",
 				lead: ["formats"],
 				start: { formats: { markdown: true } },
 			},
