@@ -3,7 +3,6 @@ import {
 	FIRST_MONTH,
 	formatPrice,
 } from "@better-context/backend/lib/commission";
-import type { FailureCode } from "@better-context/backend/lib/functions";
 import { FREE_CLAIMS, PRICE } from "@better-context/backend/lib/plan";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
@@ -14,14 +13,13 @@ import {
 	useSignInWithGoogle,
 } from "@convex-dev/auth/methods/google/react";
 import { useConvexAuth, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
 import { Component, type ReactNode, useState } from "react";
 import welcomeWave from "wobli/icons/welcome-wave";
 import { OpenDoor, PrivacyLink } from "./components/front-door";
 import { Picture } from "./components/picture";
 import { Specimen } from "./components/specimen";
 import { GoogleLogo } from "./google-logo";
-import { copy } from "./lib/act";
+import { copy, failedWith } from "./lib/act";
 import { useCameBack, useNeverConnected, useOffline } from "./lib/connection";
 import { isInAppBrowser } from "./lib/in-app-browser";
 import { currentInvite } from "./lib/invite";
@@ -52,20 +50,9 @@ class Leaving extends Component<{ children: ReactNode }, { error: unknown }> {
 	render() {
 		const { error } = this.state;
 		if (error === null) return this.props.children;
-		if (isSignedOut(error)) return <Waiting />;
+		if (failedWith(error, "signed_out")) return <Waiting />;
 		throw error;
 	}
-}
-
-function isSignedOut(error: unknown): boolean {
-	if (!(error instanceof ConvexError)) return false;
-	const data: unknown = error.data;
-	return (
-		typeof data === "object" &&
-		data !== null &&
-		"code" in data &&
-		data.code === ("signed_out" satisfies FailureCode)
-	);
 }
 
 export function Waiting({

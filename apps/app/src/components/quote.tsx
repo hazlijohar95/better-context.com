@@ -6,7 +6,6 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { InputArea } from "@cloudflare/kumo/components/input";
-import { Table } from "@cloudflare/kumo/components/table";
 import { Tooltip } from "@cloudflare/kumo/components/tooltip";
 import {
 	CheckIcon,
@@ -18,7 +17,7 @@ import {
 	TrashIcon,
 	WarningCircleIcon,
 } from "@phosphor-icons/react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { type ReactNode, useState } from "react";
 import { useIsExample } from "../lib/access";
@@ -27,8 +26,8 @@ import { useRemoveQuote, useSetCaveat } from "../lib/optimistic";
 import { compare } from "../lib/words";
 import { CardMaker } from "./card-maker";
 import { ClipMaker } from "./clip-maker";
-import { DataTable, OpenRow } from "./data-table";
 import { Marked } from "./rewrite";
+import { SiteMark } from "./site-mark";
 
 /** A quote beside its page, with what must stay with it: date and caveat. */
 export function QuoteItem({ quote }: { quote: QuoteView }) {
@@ -108,60 +107,43 @@ export function Proof({
 }
 
 /** Many quotes at once, for finding the one you need. */
-export function QuoteTable({ quotes }: { quotes: readonly QuoteView[] }) {
-	const navigate = useNavigate();
+export function QuoteCards({ quotes }: { quotes: readonly QuoteView[] }) {
 	return (
-		<DataTable
-			head={
-				<>
-					<Table.Head>Quote</Table.Head>
-					<Table.Head className="hidden w-44 @4xl:table-cell">
-						Source
-					</Table.Head>
-					<Table.Head className="hidden w-44 @4xl:table-cell">Date</Table.Head>
-					<Table.Head className="hidden w-44 @4xl:table-cell">
-						Live page
-					</Table.Head>
-					<Table.Head className="w-36">
-						<span className="sr-only">Actions</span>
-					</Table.Head>
-				</>
-			}
-		>
+		<ul className="grid w-full max-w-5xl gap-4 @3xl:grid-cols-2">
 			{quotes.map((quote) => (
-				<OpenRow
+				<li
 					key={quote._id}
-					open={() => navigate({ to: "/sources/$sourceId", ...place(quote) })}
+					className="flex min-w-0 flex-col gap-4 rounded-[28px] bg-kumo-base p-6 pb-4 shadow-md shadow-navy/5 ring ring-navy/5"
 				>
-					<Table.Cell>
-						<SourceLink quote={quote} className="line-clamp-2">
-							{quote.cite.text}
-						</SourceLink>
-						<Caveat quote={quote} />
-						<div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-kumo-subtle @4xl:hidden">
-							<span>
-								{quote.cite.publisher} · {when(quote.cite)}
+					<SourceLink
+						quote={quote}
+						className="line-clamp-5 font-serif text-lg leading-relaxed text-pretty"
+					>
+						{`“${quote.cite.text}”`}
+					</SourceLink>
+					<Caveat quote={quote} />
+					<div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+						<SiteMark
+							url={quote.cite.url}
+							file={quote.cite.file}
+							publisher={quote.cite.publisher}
+						/>
+						<div className="flex min-w-0 flex-1 basis-40 flex-col">
+							<span className="truncate font-medium">
+								{quote.cite.publisher}
 							</span>
-							<Standing quote={quote} />
+							<span className="truncate text-kumo-subtle">
+								{when(quote.cite)}
+							</span>
 						</div>
-					</Table.Cell>
-					<Table.Cell className="hidden truncate @4xl:table-cell">
-						{quote.cite.publisher}
-					</Table.Cell>
-					<Table.Cell className="hidden truncate text-kumo-subtle @4xl:table-cell">
-						{quote.cite.date ? when(quote.cite) : "No date found"}
-					</Table.Cell>
-					<Table.Cell className="hidden @4xl:table-cell">
-						<Standing quote={quote} />
-					</Table.Cell>
-					<Table.Cell>
-						<div className="flex justify-end">
+						<Standing quote={quote} onlyProblems />
+						<div className="ml-auto flex shrink-0 items-center">
 							<QuoteActions quote={quote} />
 						</div>
-					</Table.Cell>
-				</OpenRow>
+					</div>
+				</li>
 			))}
-		</DataTable>
+		</ul>
 	);
 }
 

@@ -1,3 +1,4 @@
+import type { FailureCode } from "@better-context/backend/lib/functions";
 import { createKumoToastManager } from "@cloudflare/kumo/components/toast";
 import { ConvexError } from "convex/values";
 
@@ -18,6 +19,18 @@ export function explain(error: unknown): string {
 	}
 	console.error(error);
 	return "Something went wrong on our side. Please try again.";
+}
+
+/** Whether the server refused for this reason. */
+export function failedWith(error: unknown, code: FailureCode): boolean {
+	if (!(error instanceof ConvexError)) return false;
+	const data: unknown = error.data;
+	return (
+		typeof data === "object" &&
+		data !== null &&
+		"code" in data &&
+		data.code === code
+	);
 }
 
 /** Runs an action the user asked for. If it fails, says so and returns undefined. */

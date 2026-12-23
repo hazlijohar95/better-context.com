@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
 import {
+	ALIKE_IN_EVIDENCE,
 	compareQuotation,
 	isAttributed,
 	linksAt,
+	nearest,
 	partsOf,
 	placeIn,
 	plainText,
@@ -162,6 +164,22 @@ test("a quotation is exact, different or not there", () => {
 	expect(on("the best period for everyone in the industry")).toBeNull();
 	// The parts are there, in the wrong order.
 	expect(on("the CFO said … revenue grew")?.[0]).not.toBe("exact");
+});
+
+test("evidence can share fewer words with a quotation, not spread further", () => {
+	const said = "Remote workers are thirteen percent more productive";
+	const near = (text: string) => {
+		const found = nearest(text, said, ALIKE_IN_EVIDENCE);
+		return found && text.slice(found.start, found.end);
+	};
+	expect(
+		near("A study: remote staff are thirteen percent more productive."),
+	).toBe("remote staff are thirteen percent more productive");
+	expect(
+		near(
+			"Remote teams, and the workers on them, are thirteen percent more likely to quit.",
+		),
+	).toBeNull();
 });
 
 test("a rewrite can't bring its own quotation", () => {

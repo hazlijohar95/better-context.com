@@ -4,7 +4,23 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { Checkbox } from "@cloudflare/kumo/components/checkbox";
 import { Input, InputArea } from "@cloudflare/kumo/components/input";
 import { Select } from "@cloudflare/kumo/components/select";
-import { PlusIcon, XIcon } from "@phosphor-icons/react";
+import {
+	BracketsCurlyIcon,
+	BroadcastIcon,
+	CameraIcon,
+	CaretRightIcon,
+	CodeIcon,
+	FileIcon,
+	GitDiffIcon,
+	HighlighterIcon,
+	type Icon,
+	ImagesIcon,
+	MarkdownLogoIcon,
+	PlusIcon,
+	TableIcon,
+	TagIcon,
+	XIcon,
+} from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import {
 	applies,
@@ -17,6 +33,7 @@ import {
 	textOf,
 	variantOf,
 } from "../../lib/labs/draft";
+import { Logo, logoFor, WithLogos } from "../logos";
 
 type Slot = {
 	draft: Draft;
@@ -116,14 +133,16 @@ function Fold({
 	return (
 		<details
 			open={open || undefined}
-			className="rounded-lg ring ring-kumo-hairline"
+			className="rounded-xl ring ring-kumo-hairline"
 		>
-			<summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+			<summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 font-medium hover:bg-kumo-tint [&::-webkit-details-marker]:hidden">
 				{title}
+				<CaretRightIcon
+					aria-hidden="true"
+					className="shrink-0 text-kumo-subtle transition-transform motion-reduce:transition-none [[open]>summary>&]:rotate-90"
+				/>
 			</summary>
-			<div className="flex flex-col gap-5 border-t border-kumo-hairline p-3">
-				{children}
-			</div>
+			<div className="flex flex-col gap-5 px-4 pt-2 pb-4">{children}</div>
 		</details>
 	);
 }
@@ -137,7 +156,8 @@ function Help({ children }: { children: string }) {
 				{part}
 			</code>
 		) : (
-			part
+			// biome-ignore lint/suspicious/noArrayIndexKey: the text never changes
+			<WithLogos key={index}>{part}</WithLogos>
 		),
 	);
 }
@@ -148,7 +168,10 @@ export function Any(props: InputProps) {
 	const error = problems.find((one) => one.path === path)?.message;
 	const shared = {
 		label: titled(title, required),
-		description: help && <Help>{help}</Help>,
+		// The placeholder shows what a page's address looks like.
+		description: help && !/^Public HTTP or HTTPS URL to \w+\.$/.test(help) && (
+			<Help>{help}</Help>
+		),
 		...(error ? { error } : {}),
 	};
 	const written = {
@@ -168,7 +191,11 @@ export function Any(props: InputProps) {
 					type={title === "Password" ? "password" : "text"}
 					autoComplete="off"
 					spellCheck={false}
-					placeholder={shape.example ?? shape.default}
+					placeholder={
+						shape.example ??
+						shape.default ??
+						(path === "url" ? "https://example.com" : undefined)
+					}
 				/>
 			);
 		case "number":
@@ -194,7 +221,7 @@ export function Any(props: InputProps) {
 			return (
 				<InputArea
 					{...written}
-					label={`${shared.label}, one per line`}
+					label={titled(`${title}, one per line`, required)}
 					rows={2}
 					spellCheck={false}
 					placeholder="Name: value"
@@ -223,7 +250,7 @@ export function Any(props: InputProps) {
 					onValueChange={onChange}
 					options={(OPTIONS[shape.options] ?? []).map((value) => ({
 						value,
-						label: value,
+						label: withLogo(value),
 					}))}
 					unset={
 						required ? null : shape.default ? `${shape.default} (usual)` : "Any"
@@ -238,17 +265,12 @@ export function Any(props: InputProps) {
 			// Their names say it all, and there are eleven.
 			if (/(^|\.)formats$/.test(path)) {
 				return (
-					<Box title={title} help={undefined}>
-						<div className="grid grid-cols-2 gap-x-4 gap-y-3 @5xl:grid-cols-3">
-							{shape.fields.map((field) => (
-								<Inside
-									key={field.name}
-									{...props}
-									field={{ ...field, help: undefined }}
-								/>
-							))}
-						</div>
-					</Box>
+					<Formats
+						title={title}
+						fields={shape.fields}
+						draft={draft}
+						onChange={onChange}
+					/>
 				);
 			}
 			const inside = shape.fields.map((field) => (
@@ -266,6 +288,66 @@ export function Any(props: InputProps) {
 			);
 		}
 	}
+}
+
+const FORMATS = new Map<string, Icon>([
+	["html", CodeIcon],
+	["markdown", MarkdownLogoIcon],
+	["screenshot", CameraIcon],
+	["images", ImagesIcon],
+	["bytes", FileIcon],
+	["parse", TableIcon],
+	["product", TagIcon],
+	["highlights", HighlighterIcon],
+	["json", BracketsCurlyIcon],
+	["network", BroadcastIcon],
+	["changes", GitDiffIcon],
+]);
+
+/** What to get back, as tiles to switch on. Each says what it is on hover. */
+function Formats({
+	title,
+	fields,
+	draft,
+	onChange,
+}: Pick<Slot, "draft" | "onChange"> & { title: string; fields: Field[] }) {
+	const values = groupFields(draft);
+	return (
+		<fieldset className="min-w-0">
+			<legend className="mb-2 font-medium">{title}</legend>
+			<div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
+				{fields.map(({ name, help, shape }) => {
+					const value = values[name];
+					const Picture = FORMATS.get(name) ?? FileIcon;
+					return (
+						<label
+							key={name}
+							title={help?.replaceAll("`", "")}
+							className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-3 ring ring-kumo-hairline transition-colors select-none hover:bg-kumo-tint has-checked:bg-kumo-brand/5 has-checked:font-medium has-checked:text-kumo-brand has-checked:ring-[1.5px] has-checked:ring-kumo-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-kumo-brand motion-reduce:transition-none pointer-coarse:min-h-11"
+						>
+							<input
+								type="checkbox"
+								className="sr-only"
+								checked={
+									typeof value === "boolean"
+										? value
+										: shape.kind === "flag" && shape.default === true
+								}
+								onChange={(event) =>
+									onChange({
+										kind: "group",
+										fields: { ...values, [name]: event.target.checked },
+									})
+								}
+							/>
+							<Picture aria-hidden="true" className="size-4.5 shrink-0" />
+							<span className="truncate">{label(name)}</span>
+						</label>
+					);
+				})}
+			</div>
+		</fieldset>
+	);
 }
 
 function Inside({ field, draft, ...slot }: Slot & { field: Field }) {
@@ -287,12 +369,12 @@ function Box({
 	help,
 	children,
 }: {
-	title: string;
+	title: ReactNode;
 	help: string | undefined;
 	children: ReactNode;
 }) {
 	return (
-		<fieldset className="flex min-w-0 flex-col gap-4 rounded-lg p-3 ring ring-kumo-hairline">
+		<fieldset className="flex min-w-0 flex-col gap-4 rounded-xl p-4 ring ring-kumo-hairline">
 			<legend className="float-left w-full font-medium">{title}</legend>
 			{help && (
 				<p className="text-sm text-kumo-subtle">
@@ -311,10 +393,10 @@ function Choice({
 	onValueChange,
 	...rest
 }: {
-	label: string;
+	label: ReactNode;
 	description?: ReactNode;
 	error?: string;
-	options: { value: string; label: string }[];
+	options: { value: string; label: ReactNode }[];
 	/** What leaving it out means, or null when it can't be. */
 	unset: string | null;
 	value: string;
@@ -330,8 +412,27 @@ function Choice({
 	);
 }
 
-const titled = (title: string, required: boolean) =>
-	required ? `${title} (required)` : title;
+const titled = (title: string, required: boolean): ReactNode =>
+	required ? (
+		<>
+			{title} <span className="font-normal text-kumo-subtle">Required</span>
+		</>
+	) : (
+		title
+	);
+
+/** A choice such as `amazon-reviews`, with the logo of the site it is for. */
+function withLogo(value: string): ReactNode {
+	const logo = logoFor(value);
+	return logo ? (
+		<span className="flex items-center gap-2">
+			<Logo src={logo} />
+			{value}
+		</span>
+	) : (
+		value
+	);
+}
 
 type With<K extends Shape["kind"]> = Omit<InputProps, "shape"> & {
 	shape: Extract<Shape, { kind: K }>;
@@ -421,7 +522,7 @@ function List({ shape, error, ...props }: With<"list">) {
 	if (style.as === "lines") {
 		return (
 			<InputArea
-				label={`${name}, one per line`}
+				label={titled(`${title}, one per line`, required)}
 				description={help && <Help>{help}</Help>}
 				{...(error ? { error } : {})}
 				rows={style.into ? 6 : 2}
