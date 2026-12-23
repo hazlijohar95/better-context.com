@@ -4,7 +4,7 @@ import {
 	when,
 } from "@better-context/backend/lib/cite";
 import { COLORS as BRAND } from "@better-context/brand/colors";
-import { type Context, fitText, SANS, SERIF, write } from "../clip/draw";
+import { type Context, fitText, SANS, SERIF, write } from "../clip/text";
 
 // A still picture of a source: the words, who published them and when. It is
 // our own plain layout, not a copy of the page, and it never cuts a quote.

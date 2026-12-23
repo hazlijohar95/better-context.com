@@ -9,6 +9,8 @@ import { leave } from "./referrals";
 
 const TABLES = [
 	"events",
+	"brands",
+	"clips",
 	"notices",
 	"evidence",
 	"claims",

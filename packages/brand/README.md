@@ -19,7 +19,8 @@ What makes the site, the app and the extension look like one product.
 - **`ok`, `caution` and `danger` are what a check found**, always with words or a different stroke beside
   them, never colour alone.
 - **`ink-3` is not for text.** It is 3.6:1 on white. Use `ink-2`.
-- **`navy` and `gold` are for illustrations.**
+- **`navy` and `gold` are for illustrations.** `gold` is also the highlighter in clips, where it
+  grows to fill the screen when a quote needs context.
 - **The logo is drawn, never typed.** `<Wordmark>` is `assets/wordmark.svg`. Don't set the name in a font
   beside the mark: it changes from device to device.
 - **The logo is one colour**, taken from the text around it: `ink` on light, white on dark. Use

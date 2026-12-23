@@ -1,8 +1,9 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { forgetClaim } from "./checks";
+import { forgetClip } from "./clips";
 
 // Deleting is instant and can be undone. Thirty days later it becomes final here.
 
@@ -20,7 +21,10 @@ export const empty = internalMutation({
 				q.gt("deletedAt", 0).lt("deletedAt", before),
 			)
 			.take(BATCH);
-		for (const script of scripts) await purgeScript(ctx, script._id);
+		for (const { _id, userId } of scripts) {
+			await forgetClip(ctx, userId, _id);
+			await purgeScript(ctx, _id);
+		}
 
 		const quotes = await ctx.db
 			.query("quotes")
@@ -28,7 +32,7 @@ export const empty = internalMutation({
 				q.gt("deletedAt", 0).lt("deletedAt", before),
 			)
 			.take(BATCH);
-		for (const quote of quotes) await purgeQuote(ctx, quote._id);
+		for (const quote of quotes) await purgeQuote(ctx, quote);
 
 		const sources = await ctx.db
 			.query("sources")
@@ -63,7 +67,7 @@ async function purgeScript(ctx: MutationCtx, scriptId: Id<"scripts">) {
 /** Deletes a quote, unless a script's verdict still rests on it. */
 async function purgeQuote(
 	ctx: MutationCtx,
-	quoteId: Id<"quotes">,
+	{ _id: quoteId, userId }: Doc<"quotes">,
 ): Promise<boolean> {
 	const used = await ctx.db
 		.query("evidence")
@@ -77,6 +81,7 @@ async function purgeQuote(
 		});
 		return false;
 	}
+	await forgetClip(ctx, userId, quoteId);
 	await ctx.db.delete("quotes", quoteId);
 	return true;
 }
@@ -88,7 +93,7 @@ async function purgeSource(ctx: MutationCtx, sourceId: Id<"sources">) {
 		.collect();
 	let used = false;
 	for (const quote of quotes) {
-		if (!(await purgeQuote(ctx, quote._id))) used = true;
+		if (!(await purgeQuote(ctx, quote))) used = true;
 	}
 	if (used) {
 		await ctx.db.patch("sources", sourceId, {

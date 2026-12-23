@@ -10,6 +10,7 @@ import {
 	type MutationCtx,
 	type QueryCtx,
 } from "./_generated/server";
+import { forgetClip } from "./clips";
 import { note } from "./events";
 import {
 	type Claim,
@@ -371,6 +372,8 @@ async function dropEvidence(ctx: MutationCtx, claimId: Id<"claims">) {
 
 export async function forgetClaim(ctx: MutationCtx, claimId: Id<"claims">) {
 	await dropEvidence(ctx, claimId);
+	const claim = await ctx.db.get("claims", claimId);
+	if (claim) await forgetClip(ctx, claim.userId, claimId);
 	await ctx.db.delete("claims", claimId);
 }
 

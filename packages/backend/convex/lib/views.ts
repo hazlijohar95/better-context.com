@@ -134,3 +134,6 @@ export function checked(claim: ClaimView): Checked {
 		agreed: claim.agreed,
 	};
 }
+
+/** How someone signs their clips. */
+export type BrandView = Pick<Doc<"brands">, "name" | "color" | "logo">;

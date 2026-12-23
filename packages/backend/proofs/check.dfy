@@ -7,7 +7,7 @@
 //      (convex/quotes.ts, recheck.ts, trash.ts).
 //   3. A result that arrives late or twice changes nothing.
 //   4. A clip shows a scene for the caveat of every quote in it, and shows
-//      quotes only in their own words (apps/app/src/clip/scenes.ts).
+//      quotes only in their own words (convex/lib/clip.ts `clipOf`, scenes.ts `scenesOf`).
 //   5. Nothing that costs money starts without a paying subscription
 //      (convex/lib/functions.ts `accessOf`, `paidMutation`).
 
@@ -204,7 +204,7 @@ ghost function Largest(used: set<nat>): (max: nat)
 datatype Cite = Cite(text: string, caveat: Option<string>)
 datatype Scene = QuoteScene(text: string) | CaveatScene(text: string)
 
-/** `scenesFor`. A caveat several quotes share is shown once, after the last. */
+/** `scenesOf(clipOf(quotes))`. A caveat several quotes share is shown once, after the last. */
 function ScenesFor(quotes: seq<Cite>): seq<Scene> {
   if quotes == [] then [] else
     var quote, rest := quotes[0], quotes[1..];

@@ -290,7 +290,8 @@ function QuoteActions({
 			{clip && (
 				<ClipMaker
 					title={cite.title ?? cite.publisher}
-					quotes={[cite]}
+					quotes={[quote]}
+					about={quote._id}
 					close={() => setClip(false)}
 				/>
 			)}
