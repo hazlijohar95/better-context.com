@@ -629,7 +629,7 @@ function LineEditor({
 function Evidence({ placed }: { placed: PlacedClaim }) {
 	const { claim } = placed;
 	const [all, setAll] = useState(false);
-	const [clip, setClip] = useState(false);
+	const [clip, setClip] = useState<readonly Quote[] | null>(null);
 	const [lead, ...rest] = byWeight(placed);
 	if (!lead) return null;
 	const unsettled = claim.verdict === "no_source";
@@ -664,7 +664,7 @@ function Evidence({ placed }: { placed: PlacedClaim }) {
 						size="sm"
 						variant="ghost"
 						icon={FilmStripIcon}
-						onClick={() => setClip(true)}
+						onClick={() => setClip(byDate([lead, ...rest]))}
 					>
 						Make a clip of all {rest.length + 1}
 					</Button>
@@ -682,8 +682,9 @@ function Evidence({ placed }: { placed: PlacedClaim }) {
 			{clip && (
 				<ClipMaker
 					title={claim.plain ?? claim.text}
-					quotes={byDate([lead, ...rest])}
-					close={() => setClip(false)}
+					quotes={clip}
+					about={claim._id}
+					close={() => setClip(null)}
 				/>
 			)}
 		</>
@@ -691,13 +692,12 @@ function Evidence({ placed }: { placed: PlacedClaim }) {
 }
 
 /** Oldest first when every quote is dated, so a change reads as a change. */
-function byDate(evidence: readonly Quote[]) {
-	const cites = evidence.map((quote) => quote.cite);
-	return cites.every((cite) => cite.date)
-		? [...cites].sort((a, b) =>
-				(a.date?.value ?? "").localeCompare(b.date?.value ?? ""),
+function byDate(evidence: readonly Quote[]): readonly Quote[] {
+	return evidence.every(({ cite }) => cite.date)
+		? [...evidence].sort((a, b) =>
+				(a.cite.date?.value ?? "").localeCompare(b.cite.date?.value ?? ""),
 			)
-		: cites;
+		: evidence;
 }
 
 function Keep({ quote }: { quote: Pick<Quote, "_id" | "kept"> }) {

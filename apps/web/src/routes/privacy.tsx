@@ -52,7 +52,8 @@ function Privacy() {
 						<strong>What you put in the app</strong>: the links and drafts you
 						paste, the text of files you add, the pages we read for you, and the
 						quotes and caveats you keep. A file itself never leaves your
-						computer, only its text.
+						computer, only its text. If you make clips, we keep how you left
+						them, and the name, colour and logo you sign them with.
 					</p>
 					<p>
 						<strong>What you do in the app</strong>, as a short list of events:
@@ -110,7 +111,9 @@ function Privacy() {
 						and files that could settle it, including your own. We open the
 						links in your draft. Only searches about its claims go to a search
 						engine, with the sites you chose to search first or never use. Your
-						draft and your files never do.
+						draft and your files never do. If you ask for cuts of a clip, or for
+						a change to one, its quotes, their sources, their caveats and what
+						you ask go to Anthropic’s AI too. Your logo doesn’t.
 					</p>
 					<p>
 						Labs is separate. What you type or upload there goes to Context.dev,
@@ -128,10 +131,10 @@ function Privacy() {
 						Cloudflare hosts the site and the app, measures visits and sends our
 						emails. Convex stores app accounts and what you save. Google handles
 						sign-in. Stripe handles payments. PayPal sends referral payouts.
-						Anthropic’s AI checks drafts, and may keep what it is sent for up to
-						30 days. Context.dev searches the web and opens the pages you save
-						or link to, and answers what you ask in Labs. They may process data
-						outside your country.
+						Anthropic’s AI checks drafts and suggests clips, and may keep what
+						it is sent for up to 30 days. Context.dev searches the web and opens
+						the pages you save or link to, and answers what you ask in Labs.
+						They may process data outside your country.
 					</p>
 				</Section>
 

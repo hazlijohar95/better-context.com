@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { LOOK_NAMES } from "./lib/clip";
 
 // Every table from `sources` to `evidence` belongs to one user and carries their
 // `userId`. Nothing in them is shared between users. The referral tables below
@@ -60,6 +61,28 @@ export const vLinkSays = v.union(
 	/** We couldn't open it. */
 	v.literal("unread"),
 );
+
+const vSpan = v.object({ start: v.number(), end: v.number() });
+const vSide = v.object({ quote: v.number(), figure: vSpan });
+
+/** `Clip` of lib/clip.ts. A comparison has two sides; a validator can't say so. */
+export const vClip = v.object({
+	look: v.union(...LOOK_NAMES.map((name) => v.literal(name))),
+	unsigned: v.optional(v.literal(true)),
+	beats: v.array(
+		v.union(
+			v.object({
+				kind: v.literal("quote"),
+				quote: v.number(),
+				figure: v.optional(vSpan),
+				mark: vSpan,
+			}),
+			v.object({ kind: v.literal("article"), quote: v.number(), mark: vSpan }),
+			v.object({ kind: v.literal("compare"), sides: v.array(vSide) }),
+			v.object({ kind: v.literal("caveat"), quote: v.number() }),
+		),
+	),
+});
 
 /** What people do that tells whether the product works for them; see events.ts. */
 export const vEvent = v.union(
@@ -343,6 +366,34 @@ export default defineSchema({
 		/** Claims judged so far. */
 		claims: v.number(),
 	}).index("by_email_hash", ["emailHash"]),
+	/**
+	 * Logos of the sites quotes come from, for clips. Public, so everyone shares
+	 * them and a site is looked up once; see logos.ts.
+	 */
+	logos: defineTable({
+		site: v.string(),
+		/** Absent when the site has none we can use. */
+		image: v.optional(v.object({ bytes: v.bytes(), type: v.string() })),
+		foundAt: v.number(),
+	}).index("by_site", ["site"]),
+	/** How someone signs their clips; see brand.ts. */
+	brands: defineTable({
+		userId: v.id("users"),
+		name: v.optional(v.string()),
+		/** Such as "#ffe232". */
+		color: v.optional(v.string()),
+		/** A PNG. */
+		logo: v.optional(v.bytes()),
+	}).index("by_user", ["userId"]),
+	/** A clip as someone left it; see clips.ts. */
+	clips: defineTable({
+		userId: v.id("users"),
+		/** The ID of the draft, claim or quote it is made from. */
+		about: v.string(),
+		clip: vClip,
+		/** What the numbers in `clip` stand for. */
+		quoteIds: v.array(v.id("quotes")),
+	}).index("by_user", ["userId", "about"]),
 	/** Quotes that left their page and that their owner hasn't been told about. */
 	notices: defineTable({
 		userId: v.id("users"),

@@ -158,18 +158,24 @@ export function byWeight({ claim, standing }: PlacedClaim): Evidence[] {
 	return [...all.values()].sort((a, b) => rank(a) - rank(b));
 }
 
-/** The quotes a line rests on as it reads now, for sources and files. */
-export function citesOf({ claim, standing }: PlacedClaim): Citable[] {
+/** The quotes a line rests on as it reads now, for sources, files and clips. */
+export function quotesOf({
+	claim,
+	standing,
+}: PlacedClaim): Pick<Evidence, "_id" | "cite">[] {
 	if (claim.status !== "done" || standing === "kept") return [];
 	const quoted = claim.quotations.flatMap(({ found }) => found?.quote ?? []);
 	const backing = claim.evidence.filter(
 		({ role }) => standing === "reworded" || role !== "contradicts",
 	);
 	const byId = new Map(
-		[...backing, ...quoted].map((quote) => [quote._id, quote.cite]),
+		[...backing, ...quoted].map((quote) => [quote._id, quote]),
 	);
 	return [...byId.values()];
 }
+
+export const citesOf = (placed: PlacedClaim): Citable[] =>
+	quotesOf(placed).map(({ cite }) => cite);
 
 export const backedLines = (placed: readonly PlacedClaim[]): Backed[] =>
 	placed.filter(isBacked).flatMap((one) => {

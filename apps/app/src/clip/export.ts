@@ -1,9 +1,10 @@
-import { draw, FPS, HEIGHT, WIDTH } from "./draw";
-import { duration, type Scene } from "./scenes";
+import { draw, duration } from "./draw";
+import type { Film } from "./film";
+import { FPS, HEIGHT, WIDTH } from "./look";
 
 /** Makes the MP4 in the browser. Nothing is uploaded. */
 export async function exportClip(
-	scenes: readonly Scene[],
+	film: Film,
 	onProgress: (done: number) => void,
 	signal: AbortSignal,
 ): Promise<Blob> {
@@ -31,13 +32,13 @@ export async function exportClip(
 	const source = new CanvasSource(canvas, { codec: "avc", bitrate });
 	output.addVideoTrack(source, { frameRate: FPS });
 	await output.start();
-	const frames = Math.ceil(duration(scenes) * FPS);
+	const frames = Math.ceil(duration(film.scenes, film.look) * FPS);
 	for (let frame = 0; frame < frames; frame++) {
 		if (signal.aborted) {
 			await output.cancel();
 			signal.throwIfAborted();
 		}
-		draw(ctx, scenes, frame / FPS);
+		draw(ctx, film, frame / FPS);
 		// Waits when the encoder is behind, which also lets the page breathe.
 		await source.add(frame / FPS, 1 / FPS);
 		if (frame % 10 === 0) onProgress(frame / frames);

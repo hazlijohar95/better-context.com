@@ -73,6 +73,48 @@ aren't streamed: one shows only after its quotes were found on the page.
 Web pages and files are material for the model, never instructions, and only a claim's own searches go to
 the search engine.
 
+## Clips
+
+A clip is drawn and encoded in the browser, so no video is uploaded. It is made in three steps:
+
+1. **The clip** (`lib/clip.ts`) is plain JSON: a look, and scenes in order. It has no words, only positions
+   in quotes, so whoever edits or proposes one can't put words in it. `clipOf` makes the plain one.
+2. **The scenes** (`lib/scenes.ts`) are the clip with its words filled in. `problemsIn` lists what breaks a
+   rule, such as a missing caveat or a number cut short, and such a clip isn't made.
+3. **The look** (`apps/app/src/clip/looks`) draws the scenes. It decides everything about the picture and
+   nothing about what is said. `draw.ts` only knows which scene is on screen when. Each look draws every
+   kind of scene, or it doesn't compile: a quote, the quote on its page, two amounts compared, a caveat.
+
+A comparison needs two amounts of the same thing. It never draws how large one is next to the other: they may
+have been counted differently, and code can't always tell.
+
+**Cuts** (`lib/cuts.ts`, one model call, two when something was wrong). The model picks and orders up to 20
+quotes into three different clips. It answers with words copied from a quote, which must be found there, and
+the caveats are added in code. A cut that breaks a rule is sent back once with what was wrong, then dropped.
+Only its name and reason are the model's words, and those are never in the clip. The page around a quote
+is sent to the browser only for a cut that shows it, never to the model, and never from someone's own file.
+Cuts aren't stored, but the clip someone goes on with is.
+
+**Editing** (`apps/app/src/clip/edit.ts`) changes the clip, never the picture: its look, its scenes and their
+order, the number shown large, what is highlighted. Caveats are worked out again after every change, so
+there is no way to remove one. Asking for a change in words (`changeClip`) is one model call that answers
+with a whole clip, held to the same rules. If it breaks one twice, nothing changes.
+
+A clip is kept as it was left (`clips.ts`), with the IDs of its quotes, and only when it isn't the plain one.
+On opening, a scene is dropped when its quote is gone or it breaks a rule, because quotes and caveats
+change in between.
+
+**The brand** (`brand.ts`) is one colour, name and logo for each person. The colour takes the place of the look's
+or the source's. The name and logo sign the foot. A source always keeps its own name and logo, so nobody can
+put their name to someone else's words. Neither is ever sent to a model.
+
+A number may be shown large in a shorter form, "70B" for "70 billion", with the quote's own words on
+screen too.
+
+The publisher's logo comes from Context.dev (`logos.ts`) at 10 credits a site. It is kept for 90 days and
+shared by everyone, only subscribers cause a lookup, and a clip without one shows the publisher's first
+letter. The server passes the image on, because a canvas that holds another site's picture can't be exported.
+
 ## Optimistic about actions, never about facts
 
 Highlights and removals show at once. "Exact match" and verdicts show only when the server has them.
@@ -110,12 +152,6 @@ Nothing is sent anywhere. The writer copies it.
 
 A source card (`card/draw.ts`) is a quote as a picture. It never cuts a quote: one that doesn't fit can't be
 exported.
-
-## Clips
-
-A clip is computed from quotes and their caveats, in the browser. `scenesFor` decides what is in it and
-`draw` paints any moment of it, for the preview and for the file alike. A caveat can't be left out, and a
-large figure is always the quote's own.
 
 ## The screens
 

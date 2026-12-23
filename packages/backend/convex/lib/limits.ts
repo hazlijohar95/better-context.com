@@ -20,6 +20,12 @@ export const limits = new RateLimiter(components.rateLimiter, {
 	retry: { kind: "token bucket", rate: 100, period: DAY, capacity: 60 },
 	/** For everyone together: the most a day of free checks can cost. */
 	freeCheck: { kind: "fixed window", rate: 50, period: DAY },
+	/** Sites whose logo has to be bought, at 10 Context.dev credits each. */
+	logo: { kind: "token bucket", rate: 20, period: DAY, capacity: 20 },
+	/** Asking a model for cuts of a clip. */
+	cuts: { kind: "token bucket", rate: 20, period: DAY, capacity: 10 },
+	/** Asking it to change one. */
+	cutChanges: { kind: "token bucket", rate: 60, period: DAY, capacity: 20 },
 	event: { kind: "token bucket", rate: 100, period: DAY, capacity: 40 },
 	/** Context.dev credits in Labs. Set aside first, then what wasn't used is given back. */
 	labCredits: {
@@ -64,7 +70,9 @@ export async function spend(
 		| "event"
 		| "retry"
 		| "labRun"
-		| "labFile",
+		| "labFile"
+		| "cuts"
+		| "cutChanges",
 	userId: Id<"users">,
 	what: string,
 ): Promise<void> {

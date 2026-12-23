@@ -13,6 +13,7 @@ import { Tabs } from "@cloudflare/kumo/components/tabs";
 import {
 	CopyIcon,
 	DownloadSimpleIcon,
+	FilmStripIcon,
 	ImageIcon,
 	XIcon,
 } from "@phosphor-icons/react";
@@ -22,8 +23,15 @@ import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { useMemo, useRef, useState } from "react";
 import { useCanWork } from "../lib/access";
 import { copy, download, fileName, toasts } from "../lib/act";
-import { backedLines, needsYou, type PlacedClaim } from "../lib/claims";
+import {
+	backedLines,
+	isBacked,
+	needsYou,
+	type PlacedClaim,
+	quotesOf,
+} from "../lib/claims";
 import { CardMaker } from "./card-maker";
+import { ClipMaker } from "./clip-maker";
 import { VideoCaption } from "./video-caption";
 
 const HINTS: Record<string, string> = {
@@ -56,6 +64,7 @@ export function Finish({
 }) {
 	const [form, setForm] = useState("post");
 	const [card, setCard] = useState<number | null>(null);
+	const [clip, setClip] = useState(false);
 	const finish = useMutation(api.scripts.finish);
 	const told = useRef(false);
 	const canWork = useCanWork();
@@ -68,14 +77,21 @@ export function Finish({
 	const open = placed.filter(
 		(one) => needsYou(one) || one.standing === "working",
 	).length;
-	const cites = [
-		...new Map(
-			backed.flatMap((line) =>
-				line.cites.map((cite) => [`${cite.publisher} ${cite.text}`, cite]),
-			),
-		).values(),
-	];
-	const chosen = card === null ? undefined : cites[card];
+	const quotes = useMemo(
+		() => [
+			...new Map(
+				placed
+					.filter((one) => one.span && isBacked(one))
+					.flatMap(quotesOf)
+					.map((quote) => [
+						`${quote.cite.publisher} ${quote.cite.text}`,
+						quote,
+					]),
+			).values(),
+		],
+		[placed],
+	);
+	const chosen = card === null ? undefined : quotes[card]?.cite;
 
 	// Keeping its sources is a favour, so a failure doesn't stop anyone.
 	const done = () => {
@@ -192,12 +208,21 @@ export function Finish({
 						or text, so readers don’t see {hidden === 1 ? "it" : "them"} listed.
 					</p>
 				)}
-				{cites.length > 0 && (
+				{quotes.length > 0 && (
 					<section className="flex flex-col gap-2 border-t border-kumo-hairline pt-4">
-						<h3 className="text-sm font-medium">Post a source with it</h3>
+						<div className="flex items-center justify-between gap-3">
+							<h3 className="text-sm font-medium">Post a source with it</h3>
+							<Button
+								size="sm"
+								icon={FilmStripIcon}
+								onClick={() => setClip(true)}
+							>
+								Make a clip
+							</Button>
+						</div>
 						<ul className="flex flex-col">
-							{cites.map((cite, index) => (
-								<li key={`${cite.publisher} ${cite.text}`}>
+							{quotes.map(({ _id, cite }, index) => (
+								<li key={_id}>
 									<button
 										type="button"
 										className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-kumo-tint"
@@ -213,6 +238,14 @@ export function Finish({
 							))}
 						</ul>
 					</section>
+				)}
+				{clip && (
+					<ClipMaker
+						title={title}
+						quotes={quotes}
+						{...(scriptId ? { about: scriptId } : {})}
+						close={() => setClip(false)}
+					/>
 				)}
 				{chosen && <CardMaker cite={chosen} close={() => setCard(null)} />}
 			</Dialog>
